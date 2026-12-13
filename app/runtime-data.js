@@ -8537,7 +8537,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch Mother-32 LFO TRI into Subharmonicon VCO 1. VCO 2 follows through its internal normal until VCO 2 IN is patched."
             }
           }
-        }
+        },
+        "typical": "On a typical subtractive synth, oscillator pitch is set by coarse/fine tune knobs and 1V/oct pitch CV; DFAM and Subharmonicon also expose continuous pitch offsets per step."
       },
       {
         "id": "waveform",
@@ -8641,7 +8642,8 @@ window.MOOG_APP_DATA = {
               "text": "Try the middle WAVEFORM position: VCO 1 becomes a pulse whose width follows its PWM input."
             }
           }
-        }
+        },
+        "typical": "On a typical synth, waveforms set the raw harmonic spectrum before filtering—sawtooth has all harmonics, square has odd harmonics, and pulse width shifts timbre symmetry."
       },
       {
         "id": "oscillator-interaction",
@@ -8693,7 +8695,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch VCF EG into 1>2 FM AMT so FM depth rises and falls with every hit."
             }
           }
-        }
+        },
+        "typical": "On a typical two-oscillator synth, hard sync resets one wave on every cycle of the leader while FM bends frequency at audio rate; DFAM uses both for metallic percussion."
       },
       {
         "id": "subharmonics",
@@ -8770,7 +8773,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch SEQ 2 into VCO 1 SUB so the sequence moves the subharmonic divisors."
             }
           }
-        }
+        },
+        "typical": "A typical synth uses octave switches or a single -1/-2 octave sub-oscillator; the Subharmonicon divides a parent VCO by any integer (1 to 16), creating downward undertone harmonies."
       },
       {
         "id": "vco-modulation",
@@ -8823,7 +8827,8 @@ window.MOOG_APP_DATA = {
               "text": "Patching VCO MOD replaces the internal source. Try VCO SAW into VCO MOD with a small amount for audio-rate grit."
             }
           }
-        }
+        },
+        "typical": "Most synths route an LFO or envelope to pitch or pulse width through a mod matrix; here each panel wires a dedicated mod depth knob that can be overridden via the patchbay."
       },
       {
         "id": "mother32-lfo-modulation",
@@ -8880,7 +8885,8 @@ window.MOOG_APP_DATA = {
               "text": "Send LFO TRI to DFAM VCF MOD and raise NOISE / VCF MOD to sweep the drum filter."
             }
           }
-        }
+        },
+        "typical": "Most polysynths give every voice its own LFO; in this three-tier rack only Mother-32 has a dedicated LFO, so slow movement across DFAM and Subharmonicon starts here."
       },
       {
         "id": "mixer-levels",
@@ -8967,7 +8973,8 @@ window.MOOG_APP_DATA = {
               "text": "Mute everything except one oscillator and one sub, then fade the second voice in."
             }
           }
-        }
+        },
+        "typical": "On a typical synth, the mixer blends 2–3 oscillators cleanly; on Subharmonicon six sources sum into one ladder filter, so mixer levels double as overdrive and headroom control."
       },
       {
         "id": "mother32-source-balance",
@@ -9015,7 +9022,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch EG into MIX CV so each note starts on one source and moves toward the other."
             }
           }
-        }
+        },
+        "typical": "A typical synth has separate oscillator and noise faders; Mother-32 uses one MIX crossfader between its internal VCO and noise (or whatever is patched into EXT AUDIO)."
       },
       {
         "id": "filter-cutoff",
@@ -9110,7 +9118,8 @@ window.MOOG_APP_DATA = {
               "text": "You're sweeping the filter by hand. Patch SEQ 2 into CUTOFF so the sequence steps the filter for you."
             }
           }
-        }
+        },
+        "typical": "On any subtractive synth, low-pass cutoff removes harmonics above the corner frequency—lowering it darkens brightness (spectral centroid) while raising it opens the sound."
       },
       {
         "id": "filter-resonance",
@@ -9173,7 +9182,8 @@ window.MOOG_APP_DATA = {
               "text": "Leave RESONANCE high and move CUTOFF slowly to hear the ringing peak travel."
             }
           }
-        }
+        },
+        "typical": "On a classic 24 dB ladder filter, resonance emphasizes frequencies near cutoff and eventually self-oscillates into a pure sine wave that tracks cutoff like an extra oscillator."
       },
       {
         "id": "filter-mode",
@@ -9210,7 +9220,8 @@ window.MOOG_APP_DATA = {
               "text": "In HP mode, sweep CUTOFF: now turning it up removes more of the sound."
             }
           }
-        }
+        },
+        "typical": "Most synths default to low-pass filtering; switching to high-pass removes low-end weight and turns a bass or kick into a thin, cutting texture or shaker."
       },
       {
         "id": "filter-envelope",
@@ -9263,7 +9274,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch VELOCITY into VCF DECAY so each step's velocity knob also sets how long its filter stays open."
             }
           }
-        }
+        },
+        "typical": "A typical synth uses an ADSR envelope to shape brightness; DFAM uses a fast attack with a single decay knob, making percussive filter plucks immediate."
       },
       {
         "id": "subharmonicon-filter-envelope",
@@ -9316,7 +9328,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch the Subharmonicon's VCF EG into Mother-32 VCF CUTOFF so both filters move together."
             }
           }
-        }
+        },
+        "typical": "Unlike a full ADSR, Subharmonicon uses an Attack/Decay filter envelope that fires whenever a routed rhythm pulse advances a step (with EG enabled)."
       },
       {
         "id": "filter-modulation",
@@ -9374,7 +9387,8 @@ window.MOOG_APP_DATA = {
               "text": "Flip VCF MOD POLARITY at the same amount: the envelope or LFO now closes the filter instead of opening it."
             }
           }
-        }
+        },
+        "typical": "Most synths provide separate LFO and noise filter-mod slots; DFAM shares one NOISE/VCF MOD knob whose normalled noise source is replaced whenever you patch VCF MOD IN."
       },
       {
         "id": "dfam-pitch-envelope",
@@ -9427,7 +9441,8 @@ window.MOOG_APP_DATA = {
               "text": "Borrow the drum's pitch drop: patch DFAM VCO EG into Mother-32 VCO 1V/OCT."
             }
           }
-        }
+        },
+        "typical": "General synths usually reserve pitch envelopes for sound effects; drum synths like DFAM rely on a fast pitch decay to create the punchy transient thump of kicks and toms."
       },
       {
         "id": "amp-envelope",
@@ -9529,7 +9544,8 @@ window.MOOG_APP_DATA = {
               "text": "Raise VCA ATTACK so each step swells in instead of plucking."
             }
           }
-        }
+        },
+        "typical": "A typical synth uses an ADSR amplitude envelope; DFAM is decay-only for percussion, Mother-32 offers Attack/Decay with a Sustain switch, and Subharmonicon uses Attack/Decay."
       },
       {
         "id": "output-level",
@@ -9598,7 +9614,8 @@ window.MOOG_APP_DATA = {
               "text": "Run Subharmonicon VCA into Mother-32 EXT AUDIO and raise MIX toward external to layer it through a second ladder filter."
             }
           }
-        }
+        },
+        "typical": "On a typical mixer, channel faders balance voices cleanly; on analog semi-modular rigs, output volume also sets how hard you drive downstream filters or external pedals."
       },
       {
         "id": "dfam-velocity-envelopes",
@@ -9671,7 +9688,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch DFAM VELOCITY into Mother-32 VCF CUTOFF so the drum accents also brighten the synth."
             }
           }
-        }
+        },
+        "typical": "A typical keyboard synth maps velocity to amplitude; DFAM turns per-step velocity into a programmable accent lane that drives both VCA level and envelope depth."
       },
       {
         "id": "step-sequencing",
@@ -9861,7 +9879,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch SEQ 1 into DFAM VCO 1 CV so the Subharmonicon's sequence tunes the drum."
             }
           }
-        }
+        },
+        "typical": "A typical DAW sequencer stores fixed quantized notes; analog step sequencers like DFAM and Subharmonicon let you sculpt pitch and dynamics continuously while playing."
       },
       {
         "id": "clock-tempo",
@@ -9968,7 +9987,8 @@ window.MOOG_APP_DATA = {
               "text": "Let the Subharmonicon lead: patch its CLOCK out into DFAM ADV / CLOCK."
             }
           }
-        }
+        },
+        "typical": "A typical DAW shares one global BPM; analog modular rigs clock each other with voltage pulses, so follower tempo ranges and clock-edge speed determine whether they stay locked."
       },
       {
         "id": "transport",
@@ -10064,7 +10084,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch DFAM TRIGGER into Mother-32 GATE so every drum step also plays the synth."
             }
           }
-        }
+        },
+        "typical": "Unlike a single DAW play button, each semi-modular synth has its own transport—arm followers or patch a shared clock so all three start and reset together."
       },
       {
         "id": "subharmonicon-repeat-horizon",
@@ -10164,7 +10185,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch Mother-32 LFO TRI into RHYTHM 1 so its divider keeps shifting."
             }
           }
-        }
+        },
+        "typical": "A typical sequencer loops after 8 or 16 steps; Subharmonicon OR-combines up to four clock dividers onto two 4-step sequencers (Schillinger resultant rhythms), creating long evolving cycles."
       },
       {
         "id": "subharmonicon-eg-mode",
@@ -10193,7 +10215,8 @@ window.MOOG_APP_DATA = {
               "text": "With EG ON, lengthen VCA DECAY until the steps start to overlap."
             }
           }
-        }
+        },
+        "typical": "Most synths trigger envelopes whenever a note plays; Subharmonicon separates sequencer stepping from envelope triggering via its EG switch so drones can stay open."
       },
       {
         "id": "keyboard-glide",
@@ -10293,7 +10316,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch KB OUT into Subharmonicon VCO 1 so the pads also play its oscillators and their subharmonics."
             }
           }
-        }
+        },
+        "typical": "Glide (portamento) slews pitch CV smoothly between notes; on Mother-32 that slewed voltage also appears at KB OUT, so patched synths can slide together."
       },
       {
         "id": "utilities",
@@ -10357,7 +10381,8 @@ window.MOOG_APP_DATA = {
               "text": "Patch LFO TRI into MULT to send the same LFO to two destinations at once."
             }
           }
-        }
+        },
+        "typical": "In modular synthesis, a MULT splits one control voltage to multiple destinations without changing it, while a VC MIX blends or attenuates modulation depths dynamically."
       }
     ],
     "openEnds": [

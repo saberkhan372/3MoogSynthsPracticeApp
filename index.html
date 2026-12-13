@@ -1415,6 +1415,153 @@
     .status-stem[data-state="ok"] .status-stem__dot { background: var(--green); }
     .status-stem[data-state="warn"] { color: var(--amber); border-color: #6b542b; }
     .status-stem[data-state="warn"] .status-stem__dot { background: var(--amber); }
+    .status-stem[data-muted="true"] {
+      color: #8c8478;
+      background: #141411;
+      border-color: #4f312b;
+      text-decoration: line-through;
+      opacity: .72;
+    }
+    .status-stem[data-muted="true"] .status-stem__dot { background: var(--red); }
+    .status-stem[data-serial="bypass"] {
+      border-style: dashed;
+      border-color: var(--cue-border);
+      color: var(--cue);
+    }
+
+    /* Stage-grade 4-readout Perform strip (visible only in Perform mode). */
+    .perform-strip {
+      display: none;
+      max-width: 112rem;
+      margin: .45rem auto 0;
+      padding: .55rem clamp(.75rem, 1.8vw, 1.5rem) 0;
+    }
+    body[data-mode="perform"] .perform-strip { display: block; }
+    .perform-strip__inner {
+      display: grid;
+      grid-template-columns: auto auto minmax(12rem, 1fr) auto;
+      align-items: center;
+      gap: .65rem 1rem;
+      padding: .62rem .9rem;
+      background: rgba(20, 20, 17, .96);
+      border: 1px solid #444036;
+      border-radius: .56rem;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    }
+    .perform-readout {
+      display: flex;
+      flex-direction: column;
+      gap: .14rem;
+      min-width: 0;
+    }
+    .perform-readout__label {
+      font-size: .62rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .perform-readout__value {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      font-size: 1.12rem;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .perform-clock-glyph { font-size: 1.05rem; line-height: 1; }
+    .perform-readout[data-clock-state="locked"] .perform-clock-glyph { color: var(--green); }
+    .perform-readout[data-clock-state="warn"] .perform-clock-glyph,
+    .perform-readout[data-clock-state="warn"] .perform-readout__value { color: var(--amber); }
+    .perform-readout[data-clock-state="stopped"] .perform-clock-glyph { color: #7a766d; }
+    .perform-readout__sub {
+      font-size: .68rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .perform-readout[data-clock-state="warn"] .perform-readout__sub { color: var(--amber); }
+
+    .phrase-resultant {
+      position: relative;
+      height: 1.35rem;
+      margin: .38rem 0 .25rem;
+      background: #141411;
+      border: 1px solid #3c3931;
+      border-radius: .28rem;
+      overflow: hidden;
+    }
+    .perform-strip .phrase-resultant {
+      height: 1.65rem;
+      margin: .18rem 0 0;
+    }
+    .phrase-resultant__ticks {
+      position: absolute;
+      inset: 0;
+    }
+    .phrase-resultant__tick {
+      position: absolute;
+      width: 2px;
+      border-radius: 1px;
+      transform: translateX(-50%);
+    }
+    .phrase-resultant__tick--seq1 { top: 2px; height: 42%; background: var(--amber); opacity: .88; }
+    .phrase-resultant__tick--seq2 { bottom: 2px; height: 42%; background: var(--cue); opacity: .88; }
+    .phrase-resultant__tick--both { top: 2px; bottom: 2px; width: 3px; background: #fff0c2; }
+    .phrase-resultant__cursor {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0%;
+      width: 2px;
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(143, 189, 117, .85);
+      pointer-events: none;
+    }
+    .perform-controls {
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .perform-level {
+      position: relative;
+      width: 7.5rem;
+      height: 1.35rem;
+      background: #141411;
+      border: 1px solid #3c3931;
+      border-radius: .28rem;
+      overflow: hidden;
+    }
+    .perform-level__fill {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--green), var(--amber) 76%, var(--red));
+      transition: width 40ms linear;
+    }
+    .perform-level__mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 89%;
+      width: 1px;
+      background: rgba(234, 117, 95, .85);
+    }
+    .perform-mutes { display: inline-flex; gap: .25rem; }
+    .perform-mutes .status-stem { padding: .24rem .5rem; font-size: .72rem; }
+    .perform-reset-btn {
+      padding: .28rem .56rem;
+      font-size: .72rem;
+      font-weight: 700;
+    }
+    @media (max-width: 980px) {
+      .perform-strip__inner { grid-template-columns: 1fr 1fr; }
+    }
 
     .inspector-tabs {
       flex-shrink: 0;
@@ -1885,7 +2032,7 @@
 
     .analysis-views {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: .2rem;
       margin-bottom: .45rem;
     }
@@ -1912,7 +2059,10 @@
     .analysis-stack { display: grid; min-width: 0; gap: .42rem; }
     #analysisCard[data-analysis-view="scope"] .analysis-view:not([data-view="scope"]),
     #analysisCard[data-analysis-view="spectrum"] .analysis-view:not([data-view="spectrum"]),
-    #analysisCard[data-analysis-view="spectrogram"] .analysis-view:not([data-view="spectrogram"]) {
+    #analysisCard[data-analysis-view="spectrogram"] .analysis-view:not([data-view="spectrogram"]),
+    #analysisCard[data-analysis-view="auto"][data-auto-view="scope"] .analysis-view:not([data-view="scope"]),
+    #analysisCard[data-analysis-view="auto"][data-auto-view="spectrum"] .analysis-view:not([data-view="spectrum"]),
+    #analysisCard[data-analysis-view="auto"][data-auto-view="spectrogram"] .analysis-view:not([data-view="spectrogram"]) {
       display: none;
     }
 
@@ -2101,6 +2251,26 @@
     body[data-mode="perform"] .panel-hint { display: none; }
     body[data-mode="perform"] .patchbay { gap: .05rem; padding: 1.5rem .28rem .65rem; }
 
+    /* Progressive scaffold fading (Guidance Hypothesis): remove faceplate crutches to build hardware memory. */
+    body[data-scaffold="subtle"] .control--hint-target::after,
+    body[data-scaffold="subtle"] .panel-hint,
+    body[data-scaffold="subtle"] #targetLocator,
+    body[data-scaffold="hardware"] .control--hint-target::after,
+    body[data-scaffold="hardware"] .panel-hint,
+    body[data-scaffold="hardware"] #targetLocator,
+    body[data-scaffold="hardware"] #knobValuePopover,
+    body[data-scaffold="hardware"] .card--hint:not(.card--warning),
+    body[data-scaffold="hardware"] .card--hint-actions { display: none !important; }
+    body[data-scaffold="subtle"] .control--hint-target,
+    body[data-scaffold="hardware"] .control--hint-target,
+    body[data-scaffold="subtle"] .jack--hint-target .jack__socket,
+    body[data-scaffold="hardware"] .jack--hint-target .jack__socket,
+    body[data-scaffold="subtle"] .jack[data-patch-grade] .jack__socket,
+    body[data-scaffold="hardware"] .jack[data-patch-grade] .jack__socket {
+      box-shadow: none !important;
+      animation: none !important;
+    }
+
     /* Below this width the rack's minimum width no longer fits beside the sidebar, so the
        sidebar stacks under the rack and the hint floats where it stays visible. */
     @media (max-width: 1180px) {
@@ -2191,6 +2361,64 @@
     .audio-recorder li:last-child { border-bottom: 0; padding-bottom: 0; }
     .audio-recorder__take-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
     .audio-recorder__take-meta { margin: .25rem 0 .2rem; font-size: .69rem; color: var(--muted); }
+    .audio-recorder__debrief {
+      margin: .32rem 0 .26rem;
+      padding: .34rem .48rem;
+      font-size: .68rem;
+      line-height: 1.38;
+      color: #d7d2c6;
+      background: rgba(125, 197, 228, .08);
+      border-left: 2px solid var(--cue);
+      border-radius: .2rem;
+    }
+    .constraint-card {
+      margin-top: .45rem;
+      padding: .5rem .6rem;
+      background: rgba(226, 179, 78, .08);
+      border: 1px solid color-mix(in srgb, var(--amber) 45%, #3c3931);
+      border-radius: .38rem;
+      font-size: .74rem;
+      line-height: 1.42;
+    }
+    .constraint-card__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: .4rem;
+      margin-bottom: .25rem;
+      font-size: .66rem;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--amber);
+    }
+    .constraint-card__actions { display: flex; gap: .3rem; margin-top: .38rem; }
+    .constraint-card__actions button { padding: .2rem .45rem; font-size: .68rem; }
+    .drill-drawer {
+      margin-top: .65rem;
+      padding-top: .55rem;
+      border-top: 1px solid #39362e;
+    }
+    .drill-drawer summary {
+      cursor: pointer;
+      font-size: .74rem;
+      font-weight: 700;
+      color: var(--cue-hi);
+      margin-bottom: .35rem;
+    }
+    .drill-box { display: grid; gap: .38rem; font-size: .72rem; }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .drill-actions button { padding: .26rem .5rem; font-size: .7rem; }
+    .drill-feedback {
+      margin: 0;
+      padding: .35rem .45rem;
+      background: #1a1916;
+      border: 1px solid #3c3931;
+      border-radius: .3rem;
+      font-size: .7rem;
+      line-height: 1.4;
+      color: var(--ink);
+    }
     .audio-recorder__export-bundle { color: #171713 !important; background: var(--amber) !important; border-color: var(--amber) !important; font-weight: 700; }
     .audio-recorder__individual { margin-top: .3rem; }
     .audio-recorder__individual summary { color: var(--muted); font-size: .69rem; cursor: pointer; }
@@ -2255,6 +2483,7 @@
           <option value="14">Ch: 15</option>
           <option value="15">Ch: 16</option>
         </select>
+        <button id="midiLearnBtn" type="button" aria-pressed="false" hidden title="Arm MIDI Learn: click any panel knob (including DFAM), then turn a hardware CC knob">MIDI Learn</button>
       </div>
       <details id="projectMenu" class="toolbar-menu">
         <summary class="toolbar-menu__trigger">Project</summary>
@@ -2264,6 +2493,10 @@
           <button id="saveSnapshotMenuBtn" type="button">Save Snapshot…</button>
           <button id="exportBtn" type="button">Export JSON</button>
           <button id="importBtn" type="button">Import JSON</button>
+          <div class="toolbar-menu__divider" aria-hidden="true"></div>
+          <button id="exportPatchSheetBtn" type="button" title="Download a printable 3-tier hardware patch sheet with clock-face knob positions">Export Patch Sheet</button>
+          <button id="copyShareLinkBtn" type="button" title="Copy a URL with this patch encoded in the hash fragment">Copy Share Link</button>
+          <button id="roleColorsBtn" type="button" aria-pressed="false" title="Color cables by signal role (Clock, Pitch, Audio, Modulation)">Role-colored cables: Off</button>
           <div class="toolbar-menu__divider" aria-hidden="true"></div>
           <button id="clearBtn" type="button">Clear Cables</button>
         </div>
@@ -2305,6 +2538,40 @@
 
   <div id="signalTraceBar" class="signal-trace-bar" role="status" aria-live="polite" hidden></div>
 
+  <section id="performStrip" class="perform-strip" aria-label="Stage performance monitor">
+    <div class="perform-strip__inner">
+      <div id="performClockBox" class="perform-readout" data-clock-state="stopped">
+        <span class="perform-readout__label">Clock</span>
+        <span class="perform-readout__value"><span id="performClockGlyph" class="perform-clock-glyph" aria-hidden="true">○</span><span id="performClockText">Free-run</span></span>
+        <span id="performClockSub" class="perform-readout__sub">No cross-synth clock patched</span>
+      </div>
+      <div class="perform-readout">
+        <span class="perform-readout__label">Master BPM</span>
+        <span id="performBpmText" class="perform-readout__value">—</span>
+        <span id="performBpmSub" class="perform-readout__sub">Leader tempo</span>
+      </div>
+      <div class="perform-readout">
+        <span class="perform-readout__label">Repeat Horizon · <span id="performHorizonText">Not routed</span></span>
+        <div id="performHorizonBar" class="phrase-resultant" aria-label="Subharmonicon polyrhythm phase">
+          <div class="phrase-resultant__ticks"></div>
+          <div class="phrase-resultant__cursor" hidden></div>
+        </div>
+      </div>
+      <div class="perform-controls">
+        <div class="perform-level" title="Live rack output peak (-1 dB safety mark)">
+          <span id="performLevelFill" class="perform-level__fill"></span>
+          <span class="perform-level__mark" aria-hidden="true"></span>
+        </div>
+        <div id="performMutes" class="perform-mutes" role="group" aria-label="Voice mutes (keys 1, 2, 3)">
+          <button type="button" class="status-stem" data-stem="dfam" data-state="idle" aria-pressed="false" title="Mute DFAM (key 1; Shift+click for Sound)"><span class="status-stem__dot"></span>DFAM</button>
+          <button type="button" class="status-stem" data-stem="mother32" data-state="idle" aria-pressed="false" title="Mute Mother-32 (key 2; Shift+click for Sound)"><span class="status-stem__dot"></span>M-32</button>
+          <button type="button" class="status-stem" data-stem="subharmonicon" data-state="idle" aria-pressed="false" title="Mute Subharmonicon (key 3; Shift+click for Sound)"><span class="status-stem__dot"></span>SUB</button>
+        </div>
+        <button id="syncResetBtn" class="perform-reset-btn" type="button" title="Reset active sequencers to step 1 together (Shift+X)" aria-keyshortcuts="Shift+X">Sync Reset</button>
+      </div>
+    </div>
+  </section>
+
   <main class="workspace">
     <div id="rackShell" class="rack-shell">
       <div id="rack" class="rack" aria-label="Three instrument rack"></div>
@@ -2321,10 +2588,10 @@
           <div class="performance-meter" aria-hidden="true"><span id="performanceMeterFill" class="performance-meter__fill"></span></div>
           <div class="inspector-status__meter-row">
             <output id="performanceMeterReadout" class="performance-readout" aria-live="off" aria-label="Rack sample peak">Audio idle</output>
-            <div id="statusStemPills" class="status-stems" aria-label="Live synth activity">
-              <button type="button" class="status-stem" data-stem="dfam" data-state="idle" title="Inspect DFAM in Sound tab"><span class="status-stem__dot"></span>DFAM</button>
-              <button type="button" class="status-stem" data-stem="mother32" data-state="idle" title="Inspect Mother-32 in Sound tab"><span class="status-stem__dot"></span>M-32</button>
-              <button type="button" class="status-stem" data-stem="subharmonicon" data-state="idle" title="Inspect Subharmonicon in Sound tab"><span class="status-stem__dot"></span>SUB</button>
+            <div id="statusStemPills" class="status-stems" aria-label="Voice mutes and live synth activity">
+              <button type="button" class="status-stem" data-stem="dfam" data-state="idle" aria-pressed="false" title="Click to mute DFAM · Shift+click to inspect · Alt+click for serial bypass"><span class="status-stem__dot"></span>DFAM</button>
+              <button type="button" class="status-stem" data-stem="mother32" data-state="idle" aria-pressed="false" title="Click to mute Mother-32 · Shift+click to inspect · Alt+click for serial bypass"><span class="status-stem__dot"></span>M-32</button>
+              <button type="button" class="status-stem" data-stem="subharmonicon" data-state="idle" aria-pressed="false" title="Click to mute Subharmonicon · Shift+click to inspect · Alt+click for serial bypass"><span class="status-stem__dot"></span>SUB</button>
             </div>
           </div>
         </section>
@@ -2368,6 +2635,10 @@
           <summary>Explanation and evidence</summary>
           <h3>Why this works</h3>
           <p id="hintWhy"></p>
+          <div id="hintTypicalGroup" hidden>
+            <h3>On a typical synth</h3>
+            <p id="hintTypical"></p>
+          </div>
           <div id="hintEvidenceGroup">
             <h3>Moog source</h3>
             <p>“<span id="hintEvidence"></span>”</p>
@@ -2421,6 +2692,10 @@
       <section id="phraseCard" class="card card--phrase" data-inspector-pane="more">
         <h2>Subharmonicon structure</h2>
         <output id="repeatHorizonReadout" class="phrase-readout" aria-live="polite"></output>
+        <div id="phraseResultant" class="phrase-resultant" aria-label="Schillinger resultant rhythm pattern" hidden>
+          <div class="phrase-resultant__ticks"></div>
+          <div class="phrase-resultant__cursor" hidden></div>
+        </div>
         <output id="subharmonicRatiosReadout" class="phrase-note phrase-ratios" aria-live="off"></output>
         <small class="phrase-note">Structural reset of the rhythm generators and both four-step sequencers; the audible loop may be shorter.</small>
       </section>
@@ -2434,6 +2709,7 @@
         </div>
         <div class="analysis-views" role="group" aria-label="Analysis displays">
           <button class="analysis-view-btn" type="button" data-analysis-view="all" aria-pressed="true">All</button>
+          <button class="analysis-view-btn" type="button" data-analysis-view="auto" aria-pressed="false" title="Automatically focus one scope matched to the control you touch">Auto</button>
           <button class="analysis-view-btn" type="button" data-analysis-view="scope" aria-pressed="false">Scope</button>
           <button class="analysis-view-btn" type="button" data-analysis-view="spectrum" aria-pressed="false">Spectrum</button>
           <button class="analysis-view-btn" type="button" data-analysis-view="spectrogram" aria-pressed="false">History</button>
@@ -2491,6 +2767,26 @@
               <button id="experimentKeepBtn" type="button" hidden>Keep changed sound</button>
               <button id="experimentRestoreBtn" type="button" hidden>Restore baseline</button>
             </div>
+            <details class="drill-drawer" id="drillDrawer">
+              <summary>Active drills: Patch by Ear &amp; Live Recovery</summary>
+              <div class="drill-box">
+                <label for="earDrillSelect">Patch by Ear (McAdams timbre axes)
+                  <select id="earDrillSelect"></select>
+                </label>
+                <div class="drill-actions">
+                  <button id="earStartBtn" type="button">Start ear drill</button>
+                  <button id="earTargetBtn" type="button" hidden>Hear target (2.5 s)</button>
+                  <button id="earCheckBtn" type="button" hidden>Check match</button>
+                  <button id="earExitBtn" type="button" hidden>Restore &amp; exit</button>
+                </div>
+                <p id="earFeedback" class="drill-feedback" hidden></p>
+                <div class="drill-actions" style="margin-top:.2rem">
+                  <button id="recoveryStartBtn" type="button" title="Quietly inject one realistic hardware snag while audio plays — fix it without pausing">Inject stage snag (Live Recovery)</button>
+                  <button id="recoveryAbortBtn" type="button" hidden>Restore snag</button>
+                </div>
+                <p id="recoveryFeedback" class="drill-feedback" hidden></p>
+              </div>
+            </details>
           </div>
         </details>
       </section>
@@ -2519,7 +2815,20 @@
             </div>
             <div class="intent-status-row">
               <output id="intentStatus" class="fine-print" aria-live="polite"></output>
-              <button id="intentRefreshBtn" class="intent-refresh" type="button" hidden>Refresh draw</button>
+              <div style="display:flex;gap:.3rem">
+                <button id="constraintDrawBtn" class="intent-refresh" type="button" title="Draw a Circuitous Connections creative constraint card">Draw constraint</button>
+                <button id="intentRefreshBtn" class="intent-refresh" type="button" hidden>Refresh draw</button>
+              </div>
+            </div>
+            <div id="constraintCard" class="constraint-card" hidden>
+              <div class="constraint-card__head">
+                <span id="constraintTag">Constraint card</span>
+                <button id="constraintCloseBtn" type="button" class="hint-dismiss" aria-label="Dismiss constraint">×</button>
+              </div>
+              <p id="constraintText" style="margin:0"></p>
+              <div class="constraint-card__actions">
+                <button id="constraintNextBtn" type="button">Next card</button>
+              </div>
             </div>
             <div id="intentAudioNote" class="intent-audio-note" hidden></div>
             <ol id="intentProposals" class="intent-proposals"></ol>
@@ -2550,6 +2859,13 @@
                   <option value="off">Off</option>
                   <option value="coach">Coach</option>
                   <option value="teach">Teach</option>
+                </select>
+              </label>
+              <label for="scaffoldSelect" title="Fade visual faceplate glows to transfer skills to real hardware">Scaffolds
+                <select id="scaffoldSelect">
+                  <option value="full">Full cues</option>
+                  <option value="subtle">Subtle (no glows)</option>
+                  <option value="hardware">Hardware-real</option>
                 </select>
               </label>
               <button id="resetCoachBtn" type="button">Reset progress</button>

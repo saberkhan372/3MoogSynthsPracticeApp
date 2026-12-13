@@ -43,5 +43,30 @@
     return horizon === null ? null : horizon.ticks / bpm * 60;
   }
 
-  return Object.freeze({ repeatHorizon, repeatSeconds });
+  function resultantPattern(rhythms, maxDisplayTicks = 64) {
+    const horizon = repeatHorizon(rhythms);
+    if (!horizon) return null;
+    const active = rhythms.filter(rhythm => rhythm.seq1 || rhythm.seq2);
+    const span = Math.min(horizon.ticks, maxDisplayTicks);
+    const pulses = [];
+    for (let tick = 1; tick <= span; tick++) {
+      let seq1 = false;
+      let seq2 = false;
+      for (const rhythm of active) {
+        if (tick % rhythm.divisor === 0) {
+          if (rhythm.seq1) seq1 = true;
+          if (rhythm.seq2) seq2 = true;
+        }
+      }
+      if (seq1 || seq2) pulses.push(Object.freeze({ tick, seq1, seq2 }));
+    }
+    return Object.freeze({
+      horizon,
+      span,
+      truncated: horizon.ticks > maxDisplayTicks,
+      pulses: Object.freeze(pulses)
+    });
+  }
+
+  return Object.freeze({ repeatHorizon, repeatSeconds, resultantPattern });
 }));

@@ -50,6 +50,8 @@
   const hintTitle = document.querySelector('#hintTitle');
   const hintText = document.querySelector('#hintText');
   const hintWhy = document.querySelector('#hintWhy');
+  const hintTypicalGroup = document.querySelector('#hintTypicalGroup');
+  const hintTypical = document.querySelector('#hintTypical');
   const hintEvidence = document.querySelector('#hintEvidence');
   const hintEvidenceGroup = document.querySelector('#hintEvidenceGroup');
   const hintSource = document.querySelector('#hintSource');
@@ -65,6 +67,7 @@
   const hintMoreSummary = document.querySelector('#hintMoreSummary');
   const hintAlternates = document.querySelector('#hintAlternates');
   const guidanceSelect = document.querySelector('#guidanceSelect');
+  const scaffoldSelect = document.querySelector('#scaffoldSelect');
   const coachProgressText = document.querySelector('#coachProgress');
   const resetCoachButton = document.querySelector('#resetCoachBtn');
   const stopRecipeButton = document.querySelector('#stopRecipeBtn');
@@ -121,6 +124,19 @@
   const redoButton = document.querySelector('#redoBtn');
   const keepButton = document.querySelector('#keepBtn');
   const returnButton = document.querySelector('#returnBtn');
+  const performStrip = document.querySelector('#performStrip');
+  const performClockBox = document.querySelector('#performClockBox');
+  const performClockGlyph = document.querySelector('#performClockGlyph');
+  const performClockText = document.querySelector('#performClockText');
+  const performClockSub = document.querySelector('#performClockSub');
+  const performBpmText = document.querySelector('#performBpmText');
+  const performBpmSub = document.querySelector('#performBpmSub');
+  const performHorizonText = document.querySelector('#performHorizonText');
+  const performHorizonBar = document.querySelector('#performHorizonBar');
+  const performLevelFill = document.querySelector('#performLevelFill');
+  const performMutes = document.querySelector('#performMutes');
+  const syncResetBtn = document.querySelector('#syncResetBtn');
+  const phraseResultant = document.querySelector('#phraseResultant');
   const intentButtons = document.querySelector('#intentButtons');
   const intentScope = document.querySelector('#intentScope');
   const intentLockFields = document.querySelector('#intentLocks');
@@ -142,6 +158,25 @@
   const experimentCompareButton = document.querySelector('#experimentCompareBtn');
   const experimentKeepButton = document.querySelector('#experimentKeepBtn');
   const experimentRestoreButton = document.querySelector('#experimentRestoreBtn');
+  const constraintDrawBtn = document.querySelector('#constraintDrawBtn');
+  const constraintCard = document.querySelector('#constraintCard');
+  const constraintTag = document.querySelector('#constraintTag');
+  const constraintText = document.querySelector('#constraintText');
+  const constraintNextBtn = document.querySelector('#constraintNextBtn');
+  const constraintCloseBtn = document.querySelector('#constraintCloseBtn');
+  const earDrillSelect = document.querySelector('#earDrillSelect');
+  const earStartBtn = document.querySelector('#earStartBtn');
+  const earTargetBtn = document.querySelector('#earTargetBtn');
+  const earCheckBtn = document.querySelector('#earCheckBtn');
+  const earExitBtn = document.querySelector('#earExitBtn');
+  const earFeedback = document.querySelector('#earFeedback');
+  const recoveryStartBtn = document.querySelector('#recoveryStartBtn');
+  const recoveryAbortBtn = document.querySelector('#recoveryAbortBtn');
+  const recoveryFeedback = document.querySelector('#recoveryFeedback');
+  const exportPatchSheetBtn = document.querySelector('#exportPatchSheetBtn');
+  const copyShareLinkBtn = document.querySelector('#copyShareLinkBtn');
+  const roleColorsBtn = document.querySelector('#roleColorsBtn');
+  const midiLearnBtn = document.querySelector('#midiLearnBtn');
   const knobPopover = document.createElement('div');
   knobPopover.id = 'knobValuePopover';
   knobPopover.className = 'knob-popover';
@@ -215,6 +250,311 @@
   let audioDestinationGains = Object.create(null);
   let audioCrossConnections = [];
   let audioAnalysisGraph = null;
+  const voiceMixState = {
+    dfam: { muted: false, serialBypass: false },
+    mother32: { muted: false, serialBypass: false },
+    subharmonicon: { muted: false, serialBypass: false }
+  };
+  let subharmoniconPhase = {
+    running: false,
+    tickOffset: 0,
+    anchorAudioTime: 0,
+    lastBpm: 120,
+    lastHorizonTicks: 0
+  };
+  let checkpointRampFrame = 0;
+  let lastSpectrogramPhaseFraction = -1;
+  let lastScopePeakVolts = 0;
+  const SCAFFOLD_STORAGE_KEY = 'moog-rack-scaffold-v1';
+  const ROLE_COLORS_STORAGE_KEY = 'moog-rack-role-colors-v1';
+  const MIDI_MAP_STORAGE_KEY = 'moog-rack-midi-map-v1';
+  let roleColoredCables = (() => {
+    try { return window.localStorage?.getItem(ROLE_COLORS_STORAGE_KEY) === 'true'; } catch { return false; }
+  })();
+  let customMidiMap = (() => {
+    try {
+      const raw = window.localStorage?.getItem(MIDI_MAP_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch { return {}; }
+  })();
+  let midiLearnArmed = false;
+  let midiLearnTarget = null;
+  let snapshotGlideFrame = 0;
+
+  function cableRoleInfo(patch) {
+    const ids = `${patch?.from?.jackId ?? ''} ${patch?.to?.jackId ?? ''}`;
+    if (/clock|tempo|trigger|gate|run-stop|assign|reset|advance/.test(ids)) {
+      return { role: 'Clock / Trigger', color: '#56b4e9' };
+    }
+    if (/vco-1v-oct|kb-out|pitch|vco-1-cv|vco-2-cv|vco-1-in|vco-2-in|sub-1-in|sub-2-in|seq-1-out|seq-2-out/.test(ids)) {
+      return { role: 'Pitch CV', color: '#e2b34e' };
+    }
+    if (/vca-out|vcf-out|vco-1-out|vco-2-out|vco-saw-out|vco-pulse-out|noise-out|ext-audio/.test(ids)) {
+      return { role: 'Audio', color: '#ea755f' };
+    }
+    return { role: 'Modulation', color: '#8fbd75' };
+  }
+
+  function syncRoleColorButton() {
+    if (!roleColorsBtn) return;
+    roleColorsBtn.setAttribute('aria-pressed', String(roleColoredCables));
+    roleColorsBtn.textContent = roleColoredCables ? 'Role-colored cables: On' : 'Role-colored cables: Off';
+  }
+
+  function knobClockPosition(normalized) {
+    if (!Number.isFinite(normalized)) return '12 o’clock';
+    // Maps 0..1 across -150deg (7 o'clock) to +150deg (5 o'clock) in half-hour steps.
+    const hoursFromSeven = Math.round(normalized * 20) / 2;
+    const totalHalfHours = Math.round((7 + hoursFromSeven) * 2);
+    const whole = Math.floor(totalHalfHours / 2);
+    const hour12 = ((whole - 1) % 12) + 1;
+    const isHalf = totalHalfHours % 2 === 1;
+    return isHalf ? `${hour12}:30` : `${hour12} o’clock`;
+  }
+
+  function exportPatchSheet() {
+    const state = stateForSave();
+    const defaults = appData.defaultState;
+    const esc = str => String(str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const instCards = liveInstrumentIds.map(id => {
+      const name = appData.specs[id]?.name ?? id;
+      const rows = [];
+      for (const [paramId, val] of Object.entries(state.instruments[id].parameters)) {
+        const defVal = defaults.instruments[id].parameters[paramId];
+        if (Math.abs(val - defVal) < 0.01) continue;
+        const def = definitionFor(id, paramId);
+        const label = def?.name ?? paramId;
+        const readout = displayParameterValue(def, val);
+        const dial = (def?.kind === 'continuous' || def?.kind === 'knob') ? knobClockPosition(val) : readout;
+        rows.push(`<tr><td>${esc(label)}</td><td><strong>${esc(dial)}</strong></td><td>${esc(readout)}</td></tr>`);
+      }
+      const muteNote = voiceMixState[id]?.muted
+        ? ' (Muted)'
+        : (voiceMixState[id]?.serialBypass && isSerialPatched(id) ? ' (Serial only — unplug rear 1/4" out)' : '');
+      return `<section class="inst"><h2>${esc(name)}${esc(muteNote)}</h2>${
+        rows.length
+          ? `<table><thead><tr><th>Control</th><th>Hardware dial</th><th>Approx.</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+          : '<p class="muted">All controls at default positions.</p>'
+      }</section>`;
+    }).join('');
+
+    const cableRows = (state.patches ?? []).map((p, idx) => {
+      const role = cableRoleInfo(p);
+      return `<tr><td>${idx + 1}</td><td><span class="dot" style="background:${role.color}"></span>${esc(role.role)}</td><td>${esc(endpointDisplayName(p.from))}</td><td>→</td><td>${esc(endpointDisplayName(p.to))}</td></tr>`;
+    }).join('');
+
+    const rigChecks = [
+      'Warm up analog oscillators 20 min before live tuning.',
+      'Check Mother-32 Tempo LED: red = internal clock, green = external clock.'
+    ];
+    if ((state.patches ?? []).some(p => p.from.instrumentId === 'mother32' && p.from.jackId === 'assign-out')) {
+      rigChecks.unshift('Confirm Mother-32 Setup Page 1: ASSIGN = Sequencer Clock (v2.0 default).');
+    }
+    if (liveInstrumentIds.some(id => isSerialPatched(id))) {
+      rigChecks.unshift('Serial audio patched (VCA → EXT AUDIO): unplug the source synth’s rear 1/4" output for pure serial filtering.');
+    }
+    if (subharmoniconRhythms().some(r => r.seq1 || r.seq2)) {
+      rigChecks.push('Watch Subharmonicon 6-source mixer headroom so the ladder filter stays controlled.');
+    }
+
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Moog Three-Tier Hardware Patch Sheet</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#181816;line-height:1.4}
+      h1{margin:0 0 4px;font-size:20px} .meta{color:#555;font-size:12px;margin:0 0 16px}
+      .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+      .inst{border:1px solid #bbb;border-radius:6px;padding:10px} h2{margin:0 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.06em}
+      table{width:100%;border-collapse:collapse;font-size:12px} th,td{text-align:left;padding:3px 5px;border-bottom:1px solid #e5e5e0}
+      .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+      .muted{color:#666;font-size:12px} ul{margin:6px 0 0;padding-left:18px;font-size:12px}
+      @media print{body{margin:8mm}.no-print{display:none}}
+    </style></head><body>
+      <h1>Moog Three-Tier Hardware Patch Sheet</h1>
+      <p class="meta">Exported ${esc(new Date().toLocaleString())} · ${(state.patches ?? []).length} cable(s) · Mother-32 Pattern ${(state.instruments.mother32.patternBank?.selected ?? 0) + 1} · <button class="no-print" onclick="window.print()">Print</button></p>
+      <h2>Patch Cables</h2>
+      ${cableRows ? `<table><thead><tr><th>#</th><th>Signal role</th><th>Output</th><th></th><th>Input</th></tr></thead><tbody>${cableRows}</tbody></table>` : '<p class="muted">No patch cables connected.</p>'}
+      <h2 style="margin-top:16px">Non-Default Panel Controls</h2>
+      <div class="grid">${instCards}</div>
+      <h2>Pre-Gig Hardware Checklist</h2>
+      <ul>${rigChecks.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+    </body></html>`;
+
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'moog-3tier-patch-sheet.html';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setStatus('Exported printable 3-tier hardware patch sheet (HTML).', 'success');
+  }
+
+  function encodePatchToHash() {
+    const state = stateForSave();
+    const defaults = appData.defaultState;
+    const delta = {};
+    for (const id of liveInstrumentIds) {
+      const changed = {};
+      for (const [k, v] of Object.entries(state.instruments[id].parameters)) {
+        if (Math.abs(v - defaults.instruments[id].parameters[k]) >= 0.005) {
+          changed[k] = Number(v.toFixed(4));
+        }
+      }
+      if (Object.keys(changed).length) delta[id] = changed;
+    }
+    const compact = {
+      v: 1,
+      d: delta,
+      p: (state.patches ?? []).map(c => [c.from.instrumentId, c.from.jackId, c.to.instrumentId, c.to.jackId]),
+      m: state.instruments.mother32.patternBank?.selected ?? 0
+    };
+    const json = JSON.stringify(compact);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function copyShareLink() {
+    try {
+      const encoded = encodePatchToHash();
+      const base = location.href.split('#')[0];
+      const url = `${base}#patch=${encoded}`;
+      try { history.replaceState(null, '', `#patch=${encoded}`); } catch {}
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setStatus('Copied shareable patch link (#patch=...) to clipboard.', 'success');
+      } else {
+        setStatus('Updated page URL with shareable #patch= link.', 'success');
+      }
+    } catch (error) {
+      setStatus(`Could not create share link: ${error.message}`, 'warning');
+    }
+  }
+
+  function tryLoadPatchFromUrlHash() {
+    const hash = location.hash || '';
+    const match = /^#patch=([A-Za-z0-9_-]+)$/.exec(hash);
+    if (!match) return false;
+    try {
+      const b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64);
+      const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      const compact = JSON.parse(new TextDecoder().decode(bytes));
+      if (!compact || compact.v !== 1) return false;
+      const next = clone(appData.defaultState);
+      for (const id of liveInstrumentIds) {
+        for (const [k, v] of Object.entries(compact.d?.[id] ?? {})) {
+          if (Object.hasOwn(next.instruments[id].parameters, k) && Number.isFinite(v)) {
+            next.instruments[id].parameters[k] = v;
+          }
+        }
+      }
+      if (Number.isInteger(compact.m) && next.instruments.mother32.patternBank) {
+        next.instruments.mother32.patternBank.selected = Math.max(0, Math.min(63, compact.m));
+      }
+      next.patches = (compact.p ?? []).map((entry, idx) => ({
+        id: `share-${idx + 1}`,
+        from: { instrumentId: entry[0], jackId: entry[1] },
+        to: { instrumentId: entry[2], jackId: entry[3] },
+        colorIndex: idx
+      }));
+      const validated = normalizeImportedState(next);
+      applyState(validated.state, 'Loaded shared patch from URL link.', { clearHistory: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function glideToSnapshot(snapshotId) {
+    if (activeKnobDrag) {
+      setStatus('Release the knob before gliding to a snapshot.', 'warning');
+      return;
+    }
+    const entry = readSnapshots().find(item => item.id === snapshotId);
+    if (!entry?.state) return;
+    let validated;
+    try {
+      validated = normalizeImportedState(clone(entry.state));
+    } catch (error) {
+      setStatus(`Could not glide to snapshot: ${error.message}`, 'error');
+      return;
+    }
+    const before = stateForSave();
+    const after = validated.state;
+    const samePatches = JSON.stringify(before.patches) === JSON.stringify(after.patches);
+    if (!samePatches || audioContext?.state !== 'running') {
+      loadSavedSnapshot(snapshotId);
+      return;
+    }
+    if (snapshotGlideFrame) cancelAnimationFrame(snapshotGlideFrame);
+    const changes = [];
+    for (const id of liveInstrumentIds) {
+      for (const [paramId, targetVal] of Object.entries(after.instruments[id].parameters)) {
+        const def = definitionFor(id, paramId);
+        const curVal = projectState.instruments[id].parameters[paramId];
+        if (!Number.isFinite(curVal) || !Number.isFinite(targetVal) || Math.abs(curVal - targetVal) < 1e-4) continue;
+        if (def?.kind === 'continuous' || def?.kind === 'knob') {
+          changes.push({ id, paramId, from: curVal, to: targetVal });
+        } else {
+          writeParameterById(id, paramId, targetVal);
+        }
+      }
+    }
+    if (!changes.length) {
+      loadSavedSnapshot(snapshotId);
+      return;
+    }
+    const startMs = performance.now();
+    const durationMs = 1400;
+    editHistory = historyApi.record(editHistory, {
+      kind: 'project', label: `Glide to snapshot: ${entry.name}`, before, after, at: startMs
+    });
+    syncHistoryControls();
+    setStatus(`Gliding smoothly to "${entry.name}"…`, 'success');
+    const step = now => {
+      const t = Math.min(1, (now - startMs) / durationMs);
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      for (const item of changes) {
+        writeParameterById(item.id, item.paramId, item.from + (item.to - item.from) * eased);
+      }
+      if (t < 1) {
+        snapshotGlideFrame = requestAnimationFrame(step);
+      } else {
+        snapshotGlideFrame = 0;
+        setStatus(`Arrived at snapshot "${entry.name}".`, 'success');
+        renderSessionRecap();
+      }
+    };
+    snapshotGlideFrame = requestAnimationFrame(step);
+  }
+
+  let scaffoldLevel = (() => {
+    try {
+      const saved = window.localStorage?.getItem(SCAFFOLD_STORAGE_KEY);
+      if (saved === 'full' || saved === 'subtle' || saved === 'hardware') return saved;
+    } catch {}
+    return 'full';
+  })();
+
+  function setScaffoldLevel(level) {
+    const valid = level === 'subtle' || level === 'hardware' ? level : 'full';
+    scaffoldLevel = valid;
+    document.body.dataset.scaffold = valid;
+    if (scaffoldSelect) scaffoldSelect.value = valid;
+    try { window.localStorage?.setItem(SCAFFOLD_STORAGE_KEY, valid); } catch {}
+    scheduleCableDraw();
+  }
+
+  function autoFocusAnalysisForParameter(parameterId) {
+    if (!analysisCard || !parameterId) return;
+    let view = 'spectrum';
+    if (/decay|attack|sustain|vca|lfo|eg|glide|pulse-width/i.test(parameterId)) view = 'scope';
+    else if (/rhythm|tempo|seq|swing/i.test(parameterId)) view = 'spectrogram';
+    analysisCard.dataset.autoView = view;
+  }
   let midiAccess = null;
   let midiConnected = false;
   let lastMidiPortamentoTime = 0.5;
@@ -531,10 +871,30 @@
     hintTitle.textContent = cue.title;
     hintText.textContent = cue.body;
     hintWhy.textContent = cue.rationale;
+    const conceptList = appData.concepts?.concepts ?? [];
+    const directConceptId = cue.progress?.conceptId ?? cue.concept ?? null;
+    let conceptRecord = directConceptId
+      ? conceptList.find(item => item.id === directConceptId)
+      : null;
+    if (!conceptRecord && cue.targets?.length) {
+      for (const target of cue.targets) {
+        conceptRecord = conceptList.find(item => (
+          target.kind === 'jack'
+            ? (item.jacks ?? []).some(j => j.instrumentId === target.instrumentId && j.jackId === target.targetId)
+            : (item.controls ?? []).some(c => c.instrumentId === target.instrumentId && c.targetId === target.targetId)
+        ));
+        if (conceptRecord) break;
+      }
+    }
+    if (hintTypicalGroup && hintTypical) {
+      const typicalText = conceptRecord?.typical || '';
+      hintTypical.textContent = typicalText;
+      hintTypicalGroup.hidden = !typicalText;
+    }
     hintEvidence.textContent = cue.evidenceQuote;
     hintSource.textContent = cue.evidenceLabel;
     hintEvidenceGroup.hidden = !cue.evidenceQuote;
-    hintDetails.hidden = !cue.rationale && !cue.evidenceQuote;
+    hintDetails.hidden = !cue.rationale && !cue.evidenceQuote && !(conceptRecord?.typical);
     let firstTarget = null;
     for (const target of cue.targets ?? []) {
       const element = coachTargetElement(target);
@@ -1159,6 +1519,200 @@
     return Math.round((value ?? 0) * 2);
   }
 
+  function renderResultantTrack(container, pattern) {
+    if (!container) return;
+    const ticksEl = container.querySelector('.phrase-resultant__ticks');
+    if (!ticksEl) return;
+    if (!pattern) {
+      ticksEl.replaceChildren();
+      return;
+    }
+    const nodes = pattern.pulses.map(pulse => {
+      const tick = document.createElement('span');
+      const kind = pulse.seq1 && pulse.seq2 ? 'both' : (pulse.seq1 ? 'seq1' : 'seq2');
+      tick.className = `phrase-resultant__tick phrase-resultant__tick--${kind}`;
+      tick.style.left = `${((pulse.tick - 0.5) / pattern.span) * 100}%`;
+      return tick;
+    });
+    ticksEl.replaceChildren(...nodes);
+  }
+
+  function isSerialPatched(instrumentId) {
+    return (projectState.patches ?? []).some(patch => (
+      patch.from.instrumentId === instrumentId &&
+      patch.from.jackId === 'vca-out' &&
+      patch.to.instrumentId !== instrumentId &&
+      patch.to.jackId === 'ext-audio-in'
+    ));
+  }
+
+  function syncVoiceMixGains() {
+    if (!audioContext) return;
+    const now = audioContext.currentTime;
+    for (const id of liveInstrumentIds) {
+      const gainNode = audioDestinationGains[id];
+      if (!gainNode) continue;
+      const serial = isSerialPatched(id);
+      if (!serial && voiceMixState[id].serialBypass) voiceMixState[id].serialBypass = false;
+      const silent = voiceMixState[id].muted || (voiceMixState[id].serialBypass && serial);
+      const target = silent ? 0 : appData.audioRuntime[id].browserOutputGain;
+      gainNode.gain.setTargetAtTime(target, now, 0.012);
+    }
+    syncVoiceMutePills();
+  }
+
+  function syncVoiceMutePills() {
+    const containers = [statusStemPills, performMutes].filter(Boolean);
+    for (const container of containers) {
+      for (const pill of container.querySelectorAll('.status-stem[data-stem]')) {
+        const id = pill.dataset.stem;
+        const mix = voiceMixState[id];
+        if (!mix) continue;
+        const serial = isSerialPatched(id);
+        pill.dataset.muted = String(mix.muted);
+        pill.dataset.serial = mix.serialBypass && serial ? 'bypass' : (serial ? 'patched' : 'none');
+        pill.setAttribute('aria-pressed', String(mix.muted));
+      }
+    }
+  }
+
+  function toggleVoiceMute(instrumentId) {
+    const mix = voiceMixState[instrumentId];
+    if (!mix) return;
+    mix.muted = !mix.muted;
+    syncVoiceMixGains();
+    const name = appData.specs[instrumentId]?.name ?? instrumentId;
+    setStatus(mix.muted ? `Muted ${name} direct output.` : `Unmuted ${name}.`, 'success');
+  }
+
+  function toggleSerialBypass(instrumentId) {
+    const mix = voiceMixState[instrumentId];
+    if (!mix) return;
+    if (!isSerialPatched(instrumentId)) {
+      setStatus(`Patch ${appData.specs[instrumentId]?.name ?? instrumentId} VCA into another synth's EXT AUDIO to use serial dry bypass.`, 'warning');
+      return;
+    }
+    mix.serialBypass = !mix.serialBypass;
+    syncVoiceMixGains();
+    const name = appData.specs[instrumentId]?.name ?? instrumentId;
+    setStatus(
+      mix.serialBypass
+        ? `${name} direct dry output off (serial filter path only).`
+        : `${name} direct dry output restored alongside serial path.`,
+      'success'
+    );
+  }
+
+  function computeClockHierarchy() {
+    const patches = projectState.patches ?? [];
+    const clockInIds = new Set(['advance-clock-in', 'tempo-in', 'clock-in']);
+    const clockPatches = patches.filter(p => p.from.instrumentId !== p.to.instrumentId && clockInIds.has(p.to.jackId));
+    const followers = new Set(clockPatches.map(p => p.to.instrumentId));
+    const sources = new Set(clockPatches.map(p => p.from.instrumentId));
+    const multIn = patches.find(p => p.to.instrumentId === 'mother32' && p.to.jackId === 'mult-in');
+    const resolveRoot = id => {
+      if (id === 'mother32' && multIn && multIn.from.instrumentId !== 'mother32') {
+        const usesMultOut = clockPatches.some(p => p.from.instrumentId === 'mother32' && (p.from.jackId === 'mult-1-out' || p.from.jackId === 'mult-2-out'));
+        if (usesMultOut) return multIn.from.instrumentId;
+      }
+      return id;
+    };
+    let leaderId = null;
+    for (const s of sources) {
+      const root = resolveRoot(s);
+      if (!followers.has(root)) { leaderId = root; break; }
+    }
+    if (!leaderId && sources.size) leaderId = resolveRoot([...sources][0]);
+
+    const tempoParamById = { dfam: 'seq.tempo', mother32: 'seq.tempo-gate-length', subharmonicon: 'rhythm.tempo' };
+    const bpmFor = id => {
+      const pid = tempoParamById[id];
+      const def = definitionFor(id, pid);
+      return normalizedToPlainValue(def, projectState.instruments[id].parameters[pid]) ?? 120;
+    };
+
+    const hazards = [];
+    if (leaderId === 'dfam') {
+      const dfamBpm = bpmFor('dfam');
+      if (followers.has('mother32') && dfamBpm > 300) {
+        hazards.push(`DFAM ≈${Math.round(dfamBpm)} BPM exceeds Mother-32's 300 BPM limit`);
+      }
+      if (followers.has('subharmonicon') && dfamBpm > 3000) {
+        hazards.push(`DFAM ≈${Math.round(dfamBpm)} BPM exceeds Subharmonicon's 3000 BPM limit`);
+      }
+    }
+    const slowClock = clockPatches.find(p => (p.from.jackId === 'lfo-tri-out' || p.from.jackId === 'eg-out') && p.to.jackId === 'advance-clock-in');
+    if (slowClock) hazards.push('Slow CV edge into DFAM ADV/CLOCK may miss 1 V/msec threshold');
+
+    const activeBpmId = leaderId ?? (['mother32', 'subharmonicon', 'dfam'].find(id => coachTransport[id]?.running) || 'mother32');
+    const masterBpm = bpmFor(activeBpmId);
+    const anyRunning = liveInstrumentIds.some(id => coachTransport[id]?.running);
+    const state = hazards.length ? 'warn' : (clockPatches.length && anyRunning ? 'locked' : (clockPatches.length ? 'locked' : 'stopped'));
+    return { leaderId, activeBpmId, masterBpm, followers, clockPatches, hazards, state };
+  }
+
+  function updatePerformStrip(samplePeak = 0) {
+    if (!performStrip) return;
+    const clock = computeClockHierarchy();
+    const leaderName = clock.leaderId ? (appData.specs[clock.leaderId]?.name ?? clock.leaderId) : 'Free-run';
+    if (performClockBox) performClockBox.dataset.clockState = clock.state;
+    if (performClockGlyph) performClockGlyph.textContent = clock.state === 'locked' ? '●' : (clock.state === 'warn' ? '◐' : '○');
+    if (performClockText) performClockText.textContent = clock.leaderId ? `${leaderName} leads` : 'Free-run';
+    if (performClockSub) {
+      performClockSub.textContent = clock.hazards[0]
+        || (clock.followers.size ? `Driving ${[...clock.followers].map(id => appData.specs[id]?.name ?? id).join(' + ')}` : 'No cross-synth clock patched');
+    }
+    if (performBpmText) performBpmText.textContent = `≈${Math.round(clock.masterBpm)}`;
+    if (performBpmSub) performBpmSub.textContent = `${appData.specs[clock.activeBpmId]?.name ?? clock.activeBpmId} tempo`;
+    if (performLevelFill) performLevelFill.style.width = `${Math.min(100, samplePeak * 100).toFixed(1)}%`;
+    syncVoiceMutePills();
+  }
+
+  function currentSubharmoniconPhaseFraction() {
+    const rhythms = subharmoniconRhythms();
+    const horizon = polyrhythm.repeatHorizon(rhythms);
+    if (!horizon || !horizon.ticks) return null;
+    const bpm = normalizedToPlainValue(
+      definitionFor('subharmonicon', 'rhythm.tempo'),
+      projectState.instruments.subharmonicon.parameters['rhythm.tempo']
+    ) ?? 120;
+    let tickPos = subharmoniconPhase.tickOffset;
+    if (subharmoniconPhase.running && audioContext?.state === 'running') {
+      const elapsed = Math.max(0, audioContext.currentTime - subharmoniconPhase.anchorAudioTime);
+      tickPos += elapsed * (bpm / 60);
+    }
+    const modTick = ((tickPos % horizon.ticks) + horizon.ticks) % horizon.ticks;
+    return {
+      horizonTicks: horizon.ticks,
+      currentTick: Math.floor(modTick) + 1,
+      fraction: modTick / horizon.ticks
+    };
+  }
+
+  function updatePolyrhythmCursors() {
+    const phase = currentSubharmoniconPhaseFraction();
+    const bars = [phraseResultant, performHorizonBar].filter(Boolean);
+    for (const bar of bars) {
+      const cursor = bar.querySelector('.phrase-resultant__cursor');
+      if (!cursor) continue;
+      if (!phase || !subharmoniconPhase.running) {
+        cursor.hidden = true;
+      } else {
+        cursor.hidden = false;
+        cursor.style.left = `${(phase.fraction * 100).toFixed(2)}%`;
+      }
+    }
+    if (performHorizonText) {
+      if (!phase) {
+        performHorizonText.textContent = 'Not routed';
+      } else if (subharmoniconPhase.running) {
+        performHorizonText.textContent = `Tick ${phase.currentTick} / ${phase.horizonTicks}`;
+      } else {
+        performHorizonText.textContent = `${phase.horizonTicks} ticks (stopped)`;
+      }
+    }
+  }
+
   function updateRepeatHorizon() {
     if (subharmonicRatiosReadout) {
       subharmonicRatiosReadout.value = rackToolsApi.formatSubharmoniconStructure(
@@ -1167,11 +1721,33 @@
     }
     const rhythms = subharmoniconRhythms();
     const horizon = polyrhythm.repeatHorizon(rhythms);
+    const pattern = horizon ? (polyrhythm.resultantPattern ? polyrhythm.resultantPattern(rhythms) : (() => {
+      const active = rhythms.filter(r => r.seq1 || r.seq2);
+      const span = Math.min(horizon.ticks, 64);
+      const pulses = [];
+      for (let tick = 1; tick <= span; tick += 1) {
+        let seq1 = false;
+        let seq2 = false;
+        for (const r of active) {
+          if (tick % r.divisor === 0) {
+            if (r.seq1) seq1 = true;
+            if (r.seq2) seq2 = true;
+          }
+        }
+        if (seq1 || seq2) pulses.push({ tick, seq1, seq2 });
+      }
+      return { horizon, span, pulses };
+    })()) : null;
     const egOff = subharmoniconEgMode() === 0;
+    if (phraseResultant) phraseResultant.hidden = !pattern;
+    renderResultantTrack(phraseResultant, pattern);
+    renderResultantTrack(performHorizonBar, pattern);
     if (!horizon) {
       repeatHorizonReadout.value = 'No rhythm is routed to either Subharmonicon sequencer, so ' +
         'internal rhythms will not advance the steps. Engage SEQ 1 or SEQ 2 under a RHYTHM' +
         (egOff ? ', then press EG so steps trigger the envelopes.' : '.');
+      updatePolyrhythmCursors();
+      updatePerformStrip();
       return;
     }
     const tempoId = 'rhythm.tempo';
@@ -1179,6 +1755,13 @@
       definitionFor('subharmonicon', tempoId),
       projectState.instruments.subharmonicon.parameters[tempoId]
     );
+    if (subharmoniconPhase.running && audioContext?.state === 'running') {
+      const elapsed = Math.max(0, audioContext.currentTime - subharmoniconPhase.anchorAudioTime);
+      subharmoniconPhase.tickOffset = (subharmoniconPhase.tickOffset + elapsed * (subharmoniconPhase.lastBpm / 60)) % horizon.ticks;
+      subharmoniconPhase.anchorAudioTime = audioContext.currentTime;
+    }
+    subharmoniconPhase.lastBpm = tempo ?? 120;
+    subharmoniconPhase.lastHorizonTicks = horizon.ticks;
     const duration = polyrhythm.repeatSeconds(rhythms, tempo);
     repeatHorizonReadout.value = `Structural repeat: ${horizon.ticks} master ` +
       `tick${horizon.ticks === 1 ? '' : 's'} · ≈${formatDuration(duration)} ` +
@@ -1186,6 +1769,8 @@
       (egOff
         ? ' · EG is Off, so Subharmonicon sequencer steps do not trigger the envelopes. Press EG to enable sequenced envelopes; manual and external triggers still work.'
         : '');
+    updatePolyrhythmCursors();
+    updatePerformStrip();
   }
 
   function syncKnobAccessibility(knob, definition, value) {
@@ -1815,6 +2400,21 @@
     context.font = `${9 * pixelRatio}px ui-monospace, monospace`;
     context.fillText('+5V', 4 * pixelRatio, voltageToY(5) - 3 * pixelRatio);
     context.fillText('-5V', 4 * pixelRatio, voltageToY(-5) - 3 * pixelRatio);
+
+    let peakVolts = 0;
+    for (let i = 0; i < sampleWindow; i += 4) {
+      const v = Math.abs(buffer[(triggerOffset + i) % buffer.length]) * voltsPerFloat;
+      if (v > peakVolts) peakVolts = v;
+    }
+    const stage = peakVolts < 0.08
+      ? 'IDLE'
+      : (peakVolts < lastScopePeakVolts * 0.88 ? 'DECAY' : 'ACTIVE');
+    lastScopePeakVolts = lastScopePeakVolts * 0.6 + peakVolts * 0.4;
+    context.save();
+    context.textAlign = 'right';
+    context.fillStyle = stage === 'ACTIVE' ? '#8fbd75' : (stage === 'DECAY' ? '#e2b34e' : '#777f78');
+    context.fillText(`EG ${stage} · ${peakVolts.toFixed(1)}V`, width - 5 * pixelRatio, 11 * pixelRatio);
+    context.restore();
   }
 
   function frequencyForColumn(column, width) {
@@ -1896,6 +2496,37 @@
       else context.lineTo(x, y);
     }
     context.stroke();
+
+    // Live CUTOFF frequency overlay for single-synth inspection (docs/design/05 §3.1).
+    if (selectedAnalysisSource && selectedAnalysisSource !== 'mix') {
+      const cutoffDef = definitionFor(selectedAnalysisSource, 'vcf.cutoff');
+      const cutoffVal = projectState.instruments[selectedAnalysisSource]?.parameters?.['vcf.cutoff'];
+      const cutoffHz = cutoffDef && Number.isFinite(cutoffVal)
+        ? normalizedToPlainValue(cutoffDef, cutoffVal)
+        : null;
+      if (Number.isFinite(cutoffHz) && cutoffHz >= 20 && cutoffHz <= 20000) {
+        const cx = Math.log(cutoffHz / 20) / Math.log(1000) * width;
+        const resVal = projectState.instruments[selectedAnalysisSource]?.parameters?.['vcf.resonance'] ?? 0;
+        context.save();
+        context.beginPath();
+        context.setLineDash([4 * pixelRatio, 3 * pixelRatio]);
+        context.strokeStyle = resVal >= 0.65 ? '#e2b34e' : '#7dc5e4';
+        context.lineWidth = Math.max(1.2 * pixelRatio, 1);
+        context.moveTo(cx, 0);
+        context.lineTo(cx, height);
+        context.stroke();
+        context.setLineDash([]);
+        context.font = `${9 * pixelRatio}px ui-monospace, monospace`;
+        context.fillStyle = resVal >= 0.65 ? '#ffd85e' : '#cdebf8';
+        const label = cutoffHz >= 1000
+          ? `CUT ~${(cutoffHz / 1000).toFixed(1)}k${resVal >= 0.65 ? ' · RES' : ''}`
+          : `CUT ~${Math.round(cutoffHz)}Hz${resVal >= 0.65 ? ' · RES' : ''}`;
+        const alignRight = cx > width * 0.68;
+        context.textAlign = alignRight ? 'right' : 'left';
+        context.fillText(label, cx + (alignRight ? -4 : 4) * pixelRatio, 11 * pixelRatio);
+        context.restore();
+      }
+    }
     return { peakDb, peakHz };
   }
 
@@ -1945,6 +2576,20 @@
       }
     }
     context.putImageData(image, width - columns, 0);
+
+    // Repeat-horizon vertical gridline on Spectrogram when Subharmonicon cycle wraps.
+    const phase = currentSubharmoniconPhaseFraction();
+    if (phase && subharmoniconPhase.running) {
+      if (lastSpectrogramPhaseFraction >= 0 && phase.fraction < lastSpectrogramPhaseFraction) {
+        context.save();
+        context.fillStyle = 'rgba(226, 179, 78, 0.72)';
+        context.fillRect(width - columns, 0, Math.max(1, Math.min(2, columns)), height);
+        context.restore();
+      }
+      lastSpectrogramPhaseFraction = phase.fraction;
+    } else {
+      lastSpectrogramPhaseFraction = -1;
+    }
   }
 
   function noteNameForFrequency(frequency) {
@@ -1978,6 +2623,7 @@
     performanceMeterReadout.value = `Rack · ${volts.toFixed(2)} V sample peak${
       clipAfterglow ? ' · CLIP RISK' : ''
     }`;
+    updatePerformStrip(samplePeak);
   }
 
   function renderAnalysisFrame(timestamp) {
@@ -1988,6 +2634,10 @@
       }
     }
     renderPerformanceMeter(timestamp);
+    updatePolyrhythmCursors();
+    if (earAuditionEndsAt > 0 && performance.now() >= earAuditionEndsAt) {
+      finishEarAudition();
+    }
     if (projectState.ui?.mode !== 'practice' || !audioAnalysisGraph?.connected ||
       audioContext?.state !== 'running' || timestamp - lastAnalysisFrameMs < 50) return;
     lastAnalysisFrameMs = timestamp;
@@ -2169,7 +2819,8 @@
     for (const id of ids) {
       const stem = liveAudioSnapshot.stems[id];
       const isRunning = Boolean(coachTransport[id]?.running);
-      if (isRunning && stem.runningSinceMs > 0 && timestamp - stem.runningSinceMs > 2600 && !stem.active) {
+      const isSuppressed = voiceMixState[id]?.muted || (voiceMixState[id]?.serialBypass && isSerialPatched(id));
+      if (!isSuppressed && isRunning && stem.runningSinceMs > 0 && timestamp - stem.runningSinceMs > 2600 && !stem.active) {
         const name = appData.specs[id]?.name ?? id;
         const hint = id === 'subharmonicon'
           ? 'Check VOLUME, CUTOFF, or assign a RHYTHM to SEQ 1/2.'
@@ -2226,6 +2877,24 @@
     }
 
     const stacked = stackedInputEntries();
+    for (const id of ids) {
+      if (insights.length >= 2) break;
+      if (!isSerialPatched(id)) continue;
+      const name = appData.specs[id]?.name ?? id;
+      const bypassed = voiceMixState[id].serialBypass;
+      insights.push({
+        id: `serial-${id}`,
+        level: 'info',
+        title: bypassed ? `${name} serial-only (dry off)` : `${name} serial audio + dry mix`,
+        body: bypassed
+          ? `${name} is feeding EXT AUDIO with its direct output muted, matching an unplugged rear 1/4" cable.`
+          : `${name} feeds another synth's EXT AUDIO while still mixed directly. Turn dry output off to hear pure serial filtering.`,
+        actions: [{
+          label: bypassed ? 'Restore dry output' : 'Dry output off (serial)',
+          onClick: () => toggleSerialBypass(id)
+        }]
+      });
+    }
     if (stacked.length && insights.length < 2) {
       const first = stacked[0];
       const label = endpointDisplayName(first.endpoint);
@@ -2265,11 +2934,13 @@
         const m = /^(?:silent|imbalance)-(.+)$/.exec(item.id);
         if (m) warnIds.add(m[1]);
       }
-      for (const pill of statusStemPills.querySelectorAll('.status-stem[data-stem]')) {
-        const id = pill.dataset.stem;
-        const stem = liveAudioSnapshot.stems[id];
-        const state = warnIds.has(id) ? 'warn' : (stem?.active ? 'ok' : 'idle');
-        pill.dataset.state = state;
+      for (const container of [statusStemPills, performMutes].filter(Boolean)) {
+        for (const pill of container.querySelectorAll('.status-stem[data-stem]')) {
+          const id = pill.dataset.stem;
+          const stem = liveAudioSnapshot.stems[id];
+          const state = warnIds.has(id) ? 'warn' : (stem?.active ? 'ok' : 'idle');
+          pill.dataset.state = state;
+        }
       }
     }
     renderAnalysisInsights(insights.slice(0, 2));
@@ -2898,7 +3569,9 @@
       const to = cableAnchor(patch.to, bounds);
       if (!from || !to) continue;
       const d = cableCurve(from, to);
-      const color = cableColors[patch.colorIndex % cableColors.length];
+      const color = roleColoredCables
+        ? cableRoleInfo(patch).color
+        : cableColors[patch.colorIndex % cableColors.length];
       const isStacked = (stackedMap.get(endpointKey(patch.to)) ?? 0) >= 2;
       const isTraced = isolateChain && chain.patchIds.has(patch.id);
       const isDimmed = isolateChain && !isTraced;
@@ -2942,7 +3615,7 @@
       }
     }
 
-    const ghost = ghostCableForCue();
+    const ghost = scaffoldLevel === 'full' ? ghostCableForCue() : null;
     const ghostFrom = ghost && cableAnchor(ghost.from, bounds);
     const ghostTo = ghost && cableAnchor(ghost.to, bounds);
     if (ghostFrom && ghostTo) {
@@ -3073,6 +3746,7 @@
     // one is reported here, so this is the only hook undo needs for controls.
     if (applyingHistory) return;
     markVariationOfferStale();
+    autoFocusAnalysisForParameter(targetId);
     syncGuidedControls({ commit: true });
     editHistory = historyApi.record(editHistory, {
       kind: 'parameter',
@@ -3088,6 +3762,7 @@
     if (!observeExperimentTarget(instrumentId, targetId, after)) {
       syncExperimentViewToProject();
     }
+    checkLiveRecovery();
   }
 
   // Restores the cable list wholesale, which covers add, remove, and clear alike.
@@ -3171,7 +3846,7 @@
   function syncCheckpointControls() {
     returnButton.disabled = !keptCheckpoint;
     returnButton.title = keptCheckpoint
-      ? 'Return to the session checkpoint; Undo restores the settings you leave'
+      ? 'Return to kept sound (Shift+click or Alt+R for smooth 1-beat drop); Undo restores the settings you leave'
       : 'Keep a sound first';
   }
 
@@ -3459,24 +4134,82 @@
       loadBtn.type = 'button';
       loadBtn.textContent = 'Load';
       loadBtn.addEventListener('click', () => loadSavedSnapshot(entry.id));
+      const glideBtn = document.createElement('button');
+      glideBtn.type = 'button';
+      glideBtn.textContent = 'Glide';
+      glideBtn.title = 'Smoothly morph knobs into this snapshot over 1.4 s (when cables match)';
+      glideBtn.addEventListener('click', () => glideToSnapshot(entry.id));
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.textContent = 'Delete';
       delBtn.addEventListener('click', () => deleteSavedSnapshot(entry.id));
-      actions.append(loadBtn, delBtn);
+      actions.append(loadBtn, glideBtn, delBtn);
       li.append(info, actions);
       return li;
     }));
   }
 
-  function returnToCheckpoint() {
+  function returnToCheckpoint({ smooth = false } = {}) {
     if (!keptCheckpoint) return;
     if (activeKnobDrag) {
       setStatus('Release the knob before returning to the kept sound.', 'warning');
       return;
     }
+    if (checkpointRampFrame) {
+      cancelAnimationFrame(checkpointRampFrame);
+      checkpointRampFrame = 0;
+    }
     const before = stateForSave();
     const after = clone(keptCheckpoint);
+    const samePatches = JSON.stringify(before.patches) === JSON.stringify(after.patches);
+    const samePatterns = JSON.stringify(before.instruments?.mother32?.patternBank) === JSON.stringify(after.instruments?.mother32?.patternBank);
+
+    if (smooth && samePatches && samePatterns && audioContext?.state === 'running') {
+      const clock = computeClockHierarchy();
+      const beatMs = Math.max(240, Math.min(900, Math.round(60000 / Math.max(30, clock.masterBpm))));
+      const changes = [];
+      for (const id of liveInstrumentIds) {
+        for (const [paramId, targetVal] of Object.entries(after.instruments[id].parameters)) {
+          const def = definitionFor(id, paramId);
+          const curVal = projectState.instruments[id].parameters[paramId];
+          if (!Number.isFinite(curVal) || !Number.isFinite(targetVal) || Math.abs(curVal - targetVal) < 1e-4) continue;
+          if (def?.kind === 'continuous' || def?.kind === 'knob') {
+            changes.push({ id, paramId, from: curVal, to: targetVal });
+          } else {
+            writeParameterById(id, paramId, targetVal, { recordUndo: false });
+          }
+        }
+      }
+      if (changes.length) {
+        const startMs = performance.now();
+        editHistory = historyApi.record(editHistory, {
+          kind: 'project', label: 'Smooth return to kept sound', before, after, at: startMs
+        });
+        syncHistoryControls();
+        setStatus(`Gliding back to kept sound (${beatMs} ms)…`, 'success');
+        const step = now => {
+          const t = Math.min(1, (now - startMs) / beatMs);
+          const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          for (const item of changes) {
+            const val = item.from + (item.to - item.from) * eased;
+            writeParameterById(item.id, item.paramId, val, { recordUndo: false });
+          }
+          if (t < 1) {
+            checkpointRampFrame = requestAnimationFrame(step);
+          } else {
+            checkpointRampFrame = 0;
+            setStatus('Returned smoothly to the kept sound.', 'success');
+            recordAction({
+              type: 'project', title: 'Checkpoint returned',
+              message: 'Glided smoothly back to the kept controls.'
+            });
+          }
+        };
+        checkpointRampFrame = requestAnimationFrame(step);
+        return;
+      }
+    }
+
     editHistory = historyApi.record(editHistory, {
       kind: 'project', label: 'Return to kept sound', before, after, at: performance.now()
     });
@@ -3486,6 +4219,28 @@
       type: 'project', title: 'Checkpoint returned',
       message: 'Returned to the kept controls, cables, and Mother-32 patterns.'
     });
+  }
+
+  function resetActiveSequencers() {
+    if (!audioContext || audioContext.state !== 'running') {
+      setStatus('Start audio before resetting sequencers.', 'warning');
+      return;
+    }
+    if (audioInstrumentNodes.mother32) {
+      audioInstrumentNodes.mother32.port.postMessage({ type: 'trigger', parameterId: 'seq.reset-accent' });
+    }
+    if (audioInstrumentNodes.subharmonicon) {
+      audioInstrumentNodes.subharmonicon.port.postMessage({ type: 'trigger', parameterId: 'transport.reset' });
+    }
+    if (audioInstrumentNodes.dfam && coachTransport.dfam?.running) {
+      // Stop and immediately re-trigger DFAM to realign to step 1.
+      audioInstrumentNodes.dfam.port.postMessage({ type: 'trigger', parameterId: 'seq.run-stop' });
+      audioInstrumentNodes.dfam.port.postMessage({ type: 'trigger', parameterId: 'seq.run-stop' });
+    }
+    subharmoniconPhase.tickOffset = 0;
+    subharmoniconPhase.anchorAudioTime = audioContext.currentTime;
+    updatePolyrhythmCursors();
+    setStatus('Synchronized reset sent to active sequencers (Step 1).', 'success');
   }
 
   function recallMarkerSettings(marker, take) {
@@ -3544,6 +4299,7 @@
     syncHistoryControls();
     syncExperimentViewToProject();
     markVariationOfferStale();
+    autoFocusAnalysisForParameter(targetId);
     syncGuidedControls({ commit: true });
     const verb = direction === 'undo' ? 'Undid' : 'Redid';
     setStatus(`${verb} ${step.entry.label}.`, 'success');
@@ -4848,6 +5604,8 @@
         adjacency.get(fromId).add(toId);
       }
     }
+    syncVoiceMixGains();
+    updatePerformStrip();
   }
 
   function handleControlAction(action, keyboardTap = false) {
@@ -5250,6 +6008,32 @@
   }
 
   function handleMidiMessage(event) {
+    const raw = event.data;
+    if (raw && raw.length >= 3 && (raw[0] & 0xf0) === 0xb0) {
+      const ch = raw[0] & 0x0f;
+      const cc = raw[1];
+      const norm = raw[2] / 127;
+      const mapKey = `${ch}:${cc}`;
+      if (midiLearnArmed && midiLearnTarget) {
+        customMidiMap[mapKey] = { ...midiLearnTarget };
+        try { window.localStorage?.setItem(MIDI_MAP_STORAGE_KEY, JSON.stringify(customMidiMap)); } catch {}
+        const def = definitionFor(midiLearnTarget.instrumentId, midiLearnTarget.parameterId);
+        const name = `${appData.specs[midiLearnTarget.instrumentId]?.name ?? midiLearnTarget.instrumentId} ${def?.name ?? midiLearnTarget.parameterId}`;
+        midiLearnTarget = null;
+        midiLearnArmed = false;
+        if (midiLearnBtn) {
+          midiLearnBtn.setAttribute('aria-pressed', 'false');
+          midiLearnBtn.textContent = 'MIDI Learn';
+        }
+        setStatus(`Mapped MIDI Ch ${ch + 1} CC ${cc} → ${name}.`, 'success');
+        writeParameterById(customMidiMap[mapKey].instrumentId, customMidiMap[mapKey].parameterId, norm);
+        return;
+      }
+      if (customMidiMap[mapKey]) {
+        writeParameterById(customMidiMap[mapKey].instrumentId, customMidiMap[mapKey].parameterId, norm);
+        return;
+      }
+    }
     const mapped = rackToolsApi.mapMidiMessage(event.data, {
       lastPortamentoTime: lastMidiPortamentoTime,
       channel: midiChannelSelect?.value ?? 'all',
@@ -5307,6 +6091,7 @@
       midiButton.setAttribute('aria-pressed', 'true');
       midiButton.textContent = count > 0 ? `MIDI (${count})` : 'Disconnect MIDI';
     }
+    if (midiLearnBtn) midiLearnBtn.hidden = false;
   }
 
   function disconnectMidi() {
@@ -5322,8 +6107,15 @@
     midiClockIntervals = [];
     midiClockTickCount = 0;
     midiConnected = false;
+    midiLearnArmed = false;
+    midiLearnTarget = null;
     if (midiTargetSelect) midiTargetSelect.hidden = true;
     if (midiChannelSelect) midiChannelSelect.hidden = true;
+    if (midiLearnBtn) {
+      midiLearnBtn.hidden = true;
+      midiLearnBtn.setAttribute('aria-pressed', 'false');
+      midiLearnBtn.textContent = 'MIDI Learn';
+    }
     if (midiButton) {
       midiButton.setAttribute('aria-pressed', 'false');
       midiButton.textContent = 'Connect MIDI';
@@ -5496,6 +6288,18 @@
               running: Boolean(event.data.running),
               ...nextStepTiming(coachTransport[instrumentId], event.data)
             };
+            if (instrumentId === 'subharmonicon') {
+              const nowAudio = audioContext?.currentTime ?? 0;
+              if (event.data.running && (!wasRunning || event.data.reason === 'reset')) {
+                subharmoniconPhase.running = true;
+                subharmoniconPhase.tickOffset = 0;
+                subharmoniconPhase.anchorAudioTime = nowAudio;
+              } else if (!event.data.running) {
+                subharmoniconPhase.running = false;
+              }
+              updatePolyrhythmCursors();
+            }
+            updatePerformStrip();
             updateSequencerIndicator(instrumentId, event.data);
             if (event.data.reason === 'clock') return;
             const action = event.data.running ? 'running' : 'stopped';
@@ -5543,6 +6347,7 @@
       audioContext = context;
       audioInstrumentNodes = nodes;
       audioDestinationGains = gains;
+      syncVoiceMixGains();
       audioAnalysisGraph = createAudioAnalysisGraph(context, gains);
       syncAudioAnalysisMode();
       audioReadyInstruments.clear();
@@ -5937,12 +6742,24 @@
     });
   });
 
-  statusStemPills?.addEventListener('click', event => {
+  function handleStemPillClick(event) {
     const pill = event.target.closest('.status-stem[data-stem]');
     if (!pill) return;
-    jumpToSection(pill.dataset.stem);
-    selectAnalysisSourceById(pill.dataset.stem);
-  });
+    const id = pill.dataset.stem;
+    if (event.altKey) {
+      toggleSerialBypass(id);
+      return;
+    }
+    if (event.shiftKey) {
+      jumpToSection(id);
+      selectAnalysisSourceById(id);
+      return;
+    }
+    toggleVoiceMute(id);
+  }
+  statusStemPills?.addEventListener('click', handleStemPillClick);
+  performMutes?.addEventListener('click', handleStemPillClick);
+  syncResetBtn?.addEventListener('click', resetActiveSequencers);
 
   const playAccordions = ['#intentCard > details', '#recipeCard > details']
     .map(selector => document.querySelector(selector))
@@ -5977,6 +6794,283 @@
     if (snapDetails) snapDetails.open = true;
     snapshotNameInput?.focus();
   });
+  // --- Wave 3: Circuitous Connections constraints, Patch by Ear, and Live Recovery drills ---
+  const CIRCUITOUS_CONSTRAINTS = [
+    { tag: 'Routing mandate', text: 'Patch Mother-32 LFO TRI into a destination you have not modulated yet today, then sculpt the rate by ear.' },
+    { tag: 'Destructive recovery', text: 'Pull one active patch cable mid-groove without pausing audio, then recover the momentum using only panel knobs.' },
+    { tag: 'Polyrhythm first', text: 'Mute DFAM and Mother-32 (click their status pills), build a 2-rhythm Subharmonicon polyrhythm, then unmute the others on beat 1.' },
+    { tag: 'Audio-rate edge', text: 'Drive DFAM VCO 1→2 FM or Mother-32 LFO into audio rate, then tame the harshness using only VCF Cutoff and Decay.' },
+    { tag: 'Baroque 3-VCO hack', text: 'Stop DFAM’s sequencer and patch Mother-32 KB + GATE into DFAM VCO 1 CV + TRIGGER so DFAM tracks Mother-32 as extra oscillators.' },
+    { tag: 'Percussive drone', text: 'Patch Subharmonicon VCA into DFAM EXT AUDIO, toggle DFAM dry/serial bypass (Alt+click SUB pill), and chop the chord with DFAM’s VCA envelope.' },
+    { tag: 'Blind sequence', text: 'Mute Mother-32, edit 4 steps in its Pattern Editor without listening, then unmute on the downbeat and adapt DFAM to fit.' },
+    { tag: 'Extreme contrast', text: 'Push one filter cutoff below 90 Hz and another above 4 kHz so each synth owns its own frequency lane.' },
+    { tag: '8-bar tension drop', text: 'Hit Keep this sound (Shift+K), slowly sweep resonance and decay upward for 8 bars, then Shift+click Return for a smooth drop.' },
+    { tag: 'Velocity sculpt', text: 'Leave DFAM pitches untouched and reshape the entire groove using only the 8 VELOCITY knobs and VCA DECAY.' },
+    { tag: 'Broken normal study', text: 'Turn on Show wiring (Shift+W), intentionally break one active normal with a cable, and listen to what disappeared vs. what replaced it.' },
+    { tag: 'One-knob evolution', text: 'For the next 90 seconds, touch only Subharmonicon RHYTHM 1–4 divisions—no pitch knobs allowed.' }
+  ];
+  let constraintIndex = -1;
+
+  function drawConstraintCard() {
+    if (!constraintCard || !constraintText || !constraintTag) return;
+    constraintIndex = (constraintIndex + 1 + Math.floor(Math.random() * (CIRCUITOUS_CONSTRAINTS.length - 1))) % CIRCUITOUS_CONSTRAINTS.length;
+    const card = CIRCUITOUS_CONSTRAINTS[constraintIndex];
+    constraintTag.textContent = `Constraint · ${card.tag}`;
+    constraintText.textContent = card.text;
+    constraintCard.hidden = false;
+    setStatus(`Constraint drawn: ${card.tag}.`, 'success');
+  }
+
+  const EAR_DRILLS = [
+    {
+      id: 'dfam-bite',
+      title: 'DFAM Punchy Kick (Bite)',
+      instrumentId: 'dfam',
+      prompt: 'Dial CUTOFF, VCO DECAY, and VCA DECAY by ear to match the tight, punchy kick.',
+      start: { 'vcf.cutoff': 0.78, 'vco.vco-decay': 0.72, 'vca.vca-decay': 0.80 },
+      target: { 'vcf.cutoff': 0.34, 'vco.vco-decay': 0.22, 'vca.vca-decay': 0.28 }
+    },
+    {
+      id: 'm32-dark-sub',
+      title: 'Mother-32 Dark Sub Bass (Brightness)',
+      instrumentId: 'mother32',
+      prompt: 'Match the warm, round sub-bass using CUTOFF and RESONANCE.',
+      start: { 'vcf.cutoff': 0.82, 'vcf.resonance': 0.55 },
+      target: { 'vcf.cutoff': 0.28, 'vcf.resonance': 0.14 }
+    },
+    {
+      id: 'm32-acid',
+      title: 'Mother-32 Resonant Squelch (Brightness + Res)',
+      instrumentId: 'mother32',
+      prompt: 'Match the biting resonant filter sweep using CUTOFF, RESONANCE, and VCF MOD AMOUNT.',
+      start: { 'vcf.cutoff': 0.75, 'vcf.resonance': 0.05, 'vcf.vcf-mod-amount': 0.05 },
+      target: { 'vcf.cutoff': 0.36, 'vcf.resonance': 0.74, 'vcf.vcf-mod-amount': 0.72 }
+    },
+    {
+      id: 'sub-swell',
+      title: 'Subharmonicon Lush Swell (Attack / Decay)',
+      instrumentId: 'subharmonicon',
+      prompt: 'Match the slow blooming chord swell using CUTOFF, VCA ATTACK, and VCA DECAY.',
+      start: { 'vcf.cutoff': 0.82, 'vca.vca-attack': 0.02, 'vca.vca-decay': 0.22 },
+      target: { 'vcf.cutoff': 0.44, 'vca.vca-attack': 0.56, 'vca.vca-decay': 0.74 }
+    },
+    {
+      id: 'm32-movement',
+      title: 'Mother-32 LFO Movement (Spectral Flux)',
+      instrumentId: 'mother32',
+      prompt: 'Match the filter wobble speed and depth using LFO RATE, VCF MOD AMOUNT, and CUTOFF.',
+      start: { 'lfo.lfo-rate': 0.82, 'vcf.vcf-mod-amount': 0.05, 'vcf.cutoff': 0.72 },
+      target: { 'lfo.lfo-rate': 0.34, 'vcf.vcf-mod-amount': 0.64, 'vcf.cutoff': 0.42 }
+    }
+  ];
+
+  let activeEarDrill = null;
+  let earAuditionEndsAt = 0;
+
+  function populateEarDrills() {
+    if (!earDrillSelect) return;
+    earDrillSelect.replaceChildren(...EAR_DRILLS.map(d => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = d.title;
+      return opt;
+    }));
+  }
+
+  function syncEarDrillUi() {
+    const running = Boolean(activeEarDrill);
+    if (earStartBtn) earStartBtn.hidden = running;
+    if (earTargetBtn) earTargetBtn.hidden = !running;
+    if (earCheckBtn) earCheckBtn.hidden = !running;
+    if (earExitBtn) earExitBtn.hidden = !running;
+    if (earDrillSelect) earDrillSelect.disabled = running;
+  }
+
+  function startEarDrill() {
+    const drill = EAR_DRILLS.find(d => d.id === earDrillSelect?.value) ?? EAR_DRILLS[0];
+    if (!drill) return;
+    activeEarDrill = {
+      drill,
+      baseline: clone(stateForSave()),
+      auditioning: false,
+      userSnapshot: null
+    };
+    for (const [paramId, val] of Object.entries(drill.start)) {
+      writeParameterById(drill.instrumentId, paramId, val);
+    }
+    jumpToSection(drill.instrumentId);
+    if (earFeedback) {
+      earFeedback.hidden = false;
+      earFeedback.textContent = `${drill.prompt} Press "Hear target (2.5 s)" to listen, then dial by ear and click Check match.`;
+    }
+    syncEarDrillUi();
+    setStatus(`Started Patch by Ear: ${drill.title}.`, 'success');
+  }
+
+  function finishEarAudition() {
+    if (!activeEarDrill || !activeEarDrill.auditioning) return;
+    for (const [paramId, val] of Object.entries(activeEarDrill.userSnapshot ?? {})) {
+      writeParameterById(activeEarDrill.drill.instrumentId, paramId, val);
+    }
+    activeEarDrill.auditioning = false;
+    activeEarDrill.userSnapshot = null;
+    earAuditionEndsAt = 0;
+    if (earTargetBtn) {
+      earTargetBtn.disabled = false;
+      earTargetBtn.textContent = 'Hear target (2.5 s)';
+    }
+  }
+
+  function auditionEarTarget() {
+    if (!activeEarDrill || activeEarDrill.auditioning) return;
+    const { drill } = activeEarDrill;
+    activeEarDrill.auditioning = true;
+    activeEarDrill.userSnapshot = {};
+    for (const paramId of Object.keys(drill.target)) {
+      activeEarDrill.userSnapshot[paramId] = projectState.instruments[drill.instrumentId].parameters[paramId];
+      writeParameterById(drill.instrumentId, paramId, drill.target[paramId]);
+    }
+    if (earTargetBtn) {
+      earTargetBtn.disabled = true;
+      earTargetBtn.textContent = 'Listening to target…';
+    }
+    earAuditionEndsAt = performance.now() + 2500;
+  }
+
+  function checkEarDrill() {
+    if (!activeEarDrill || activeEarDrill.auditioning) return;
+    const { drill } = activeEarDrill;
+    const entries = Object.entries(drill.target);
+    let totalScore = 0;
+    const clues = [];
+    for (const [paramId, targetVal] of entries) {
+      const cur = projectState.instruments[drill.instrumentId].parameters[paramId];
+      const diff = cur - targetVal;
+      const err = Math.abs(diff);
+      totalScore += Math.max(0, 1 - err * 1.6);
+      const def = definitionFor(drill.instrumentId, paramId);
+      const name = def?.name ?? paramId;
+      if (err <= 0.08) clues.push(`${name}: on target`);
+      else clues.push(`${name}: try ${diff > 0 ? 'lower' : 'higher'}`);
+    }
+    const pct = Math.round((totalScore / entries.length) * 100);
+    if (pct >= 82) {
+      const progress = readPracticeProgress();
+      const skills = new Set(progress.skills ?? []);
+      skills.add('Ear training');
+      progress.skills = [...skills];
+      savePracticeProgress(progress);
+      refreshMoreTabBadge();
+      if (earFeedback) earFeedback.textContent = `Match: ${pct}% — Nailed it! (${clues.join(' · ')})`;
+      setStatus(`Ear drill matched at ${pct}%!`, 'success');
+    } else {
+      if (earFeedback) earFeedback.textContent = `Match: ${pct}% — Keep dialing (${clues.join(' · ')})`;
+    }
+  }
+
+  function exitEarDrill() {
+    if (!activeEarDrill) return;
+    earAuditionEndsAt = 0;
+    applyState(activeEarDrill.baseline, 'Exited Patch by Ear and restored your patch.', { clearHistory: false });
+    activeEarDrill = null;
+    if (earTargetBtn) { earTargetBtn.disabled = false; earTargetBtn.textContent = 'Hear target (2.5 s)'; }
+    if (earFeedback) earFeedback.hidden = true;
+    syncEarDrillUi();
+  }
+
+  const RECOVERY_SNAGS = [
+    {
+      id: 'm32-self-osc',
+      title: 'Runaway resonance on Mother-32',
+      hint: 'Tame the piercing feedback on Mother-32 without pausing audio.',
+      apply: () => {
+        writeParameterById('mother32', 'vcf.resonance', 0.96);
+        writeParameterById('mother32', 'vcf.cutoff', 0.78);
+      },
+      isFixed: () => (projectState.instruments.mother32.parameters['vcf.resonance'] ?? 1) < 0.65
+    },
+    {
+      id: 'dfam-dark',
+      title: 'DFAM filter slammed closed',
+      hint: 'DFAM suddenly vanished under a dark filter—bring it back live.',
+      apply: () => { writeParameterById('dfam', 'vcf.cutoff', 0.04); },
+      isFixed: () => (projectState.instruments.dfam.parameters['vcf.cutoff'] ?? 0) > 0.25
+    },
+    {
+      id: 'm32-ext-strand',
+      title: 'Mother-32 MIX stranded on External',
+      hint: 'Mother-32 oscillator disappeared from the mix—recover it without stopping.',
+      apply: () => { writeParameterById('mother32', 'mixer.mix', 1.0); },
+      isFixed: () => (projectState.instruments.mother32.parameters['mixer.mix'] ?? 1) < 0.72
+    },
+    {
+      id: 'sub-eg-off',
+      title: 'Subharmonicon EG switched off',
+      hint: 'Subharmonicon steps stopped triggering envelopes—restore it live.',
+      apply: () => { writeParameterById('subharmonicon', 'transport.eg', 0); },
+      isFixed: () => (projectState.instruments.subharmonicon.parameters['transport.eg'] ?? 0) >= 0.45
+    }
+  ];
+  let activeRecovery = null;
+
+  function startLiveRecovery() {
+    const snag = RECOVERY_SNAGS[Math.floor(Math.random() * RECOVERY_SNAGS.length)];
+    activeRecovery = {
+      snag,
+      baseline: clone(stateForSave()),
+      startedAt: performance.now()
+    };
+    snag.apply();
+    if (recoveryStartBtn) recoveryStartBtn.hidden = true;
+    if (recoveryAbortBtn) recoveryAbortBtn.hidden = false;
+    if (recoveryFeedback) {
+      recoveryFeedback.hidden = false;
+      recoveryFeedback.textContent = `Stage snag injected! Listen and fix it without pausing audio. Hint: ${snag.hint}`;
+    }
+    setStatus('Stage snag injected — keep the groove alive and recover!', 'warning');
+  }
+
+  function checkLiveRecovery() {
+    if (!activeRecovery) return;
+    if (!activeRecovery.snag.isFixed()) return;
+    const elapsedSec = ((performance.now() - activeRecovery.startedAt) / 1000).toFixed(1);
+    const title = activeRecovery.snag.title;
+    activeRecovery = null;
+    if (recoveryStartBtn) recoveryStartBtn.hidden = false;
+    if (recoveryAbortBtn) recoveryAbortBtn.hidden = true;
+    if (recoveryFeedback) {
+      recoveryFeedback.hidden = false;
+      recoveryFeedback.textContent = `Recovered from "${title}" in ${elapsedSec} s without stopping!`;
+    }
+    const progress = readPracticeProgress();
+    const skills = new Set(progress.skills ?? []);
+    skills.add('Live recovery');
+    progress.skills = [...skills];
+    savePracticeProgress(progress);
+    refreshMoreTabBadge();
+    setStatus(`Live recovery complete in ${elapsedSec} s!`, 'success');
+  }
+
+  function abortLiveRecovery() {
+    if (!activeRecovery) return;
+    applyState(activeRecovery.baseline, 'Restored patch from stage snag.', { clearHistory: false });
+    activeRecovery = null;
+    if (recoveryStartBtn) recoveryStartBtn.hidden = false;
+    if (recoveryAbortBtn) recoveryAbortBtn.hidden = true;
+    if (recoveryFeedback) recoveryFeedback.hidden = true;
+  }
+
+  populateEarDrills();
+  constraintDrawBtn?.addEventListener('click', drawConstraintCard);
+  constraintNextBtn?.addEventListener('click', drawConstraintCard);
+  constraintCloseBtn?.addEventListener('click', () => { if (constraintCard) constraintCard.hidden = true; });
+  earStartBtn?.addEventListener('click', startEarDrill);
+  earTargetBtn?.addEventListener('click', auditionEarTarget);
+  earCheckBtn?.addEventListener('click', checkEarDrill);
+  earExitBtn?.addEventListener('click', exitEarDrill);
+  recoveryStartBtn?.addEventListener('click', startLiveRecovery);
+  recoveryAbortBtn?.addEventListener('click', abortLiveRecovery);
+
   renderSessionRecap();
   renderSnapshots();
 
@@ -6094,6 +7188,10 @@
   guidanceSelect.addEventListener('change', () => {
     coachControl({ type: 'set-guidance', level: guidanceSelect.value });
   });
+  scaffoldSelect?.addEventListener('change', () => {
+    setScaffoldLevel(scaffoldSelect.value);
+    setStatus(`Visual scaffolds set to ${scaffoldSelect.options[scaffoldSelect.selectedIndex]?.textContent ?? scaffoldLevel}.`, 'success');
+  });
   resetCoachButton.addEventListener('click', () => {
     coachControl({ type: 'reset-progress' });
     setStatus('Coaching progress reset.', 'success');
@@ -6191,6 +7289,9 @@
     button.addEventListener('click', () => {
       const view = button.dataset.analysisView || 'all';
       analysisCard.dataset.analysisView = view;
+      if (view === 'auto' && !analysisCard.dataset.autoView) {
+        analysisCard.dataset.autoView = 'spectrum';
+      }
       for (const candidate of analysisViewButtons) {
         candidate.setAttribute('aria-pressed', String(candidate === button));
       }
@@ -6212,7 +7313,7 @@
   undoButton.addEventListener('click', () => stepHistory('undo'));
   redoButton.addEventListener('click', () => stepHistory('redo'));
   keepButton.addEventListener('click', keepCheckpoint);
-  returnButton.addEventListener('click', returnToCheckpoint);
+  returnButton.addEventListener('click', event => returnToCheckpoint({ smooth: event.shiftKey }));
   experimentStartButton.addEventListener('click', beginExperiment);
   experimentShowButton.addEventListener('click', showExperimentTarget);
   experimentCompareButton.addEventListener('click', compareExperiment);
@@ -6486,10 +7587,21 @@
   toggleInspectorButton?.addEventListener('click', toggleInspector);
 
   document.addEventListener('keydown', event => {
-    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || !event.shiftKey || activeKnobEditor) return;
+    if (event.repeat || event.metaKey || event.ctrlKey || activeKnobEditor) return;
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
       target instanceof HTMLSelectElement || target?.isContentEditable) return;
+    if (event.altKey && !event.shiftKey && event.key.toLowerCase() === 'r') {
+      event.preventDefault();
+      returnToCheckpoint({ smooth: true });
+      return;
+    }
+    if (!event.shiftKey && !event.altKey && document.body.dataset.mode === 'perform') {
+      if (event.code === 'Digit1') { event.preventDefault(); toggleVoiceMute('dfam'); return; }
+      if (event.code === 'Digit2') { event.preventDefault(); toggleVoiceMute('mother32'); return; }
+      if (event.code === 'Digit3') { event.preventDefault(); toggleVoiceMute('subharmonicon'); return; }
+    }
+    if (event.altKey || !event.shiftKey) return;
     if (event.code === 'Space') {
       event.preventDefault();
       toggleAudio();
@@ -6534,6 +7646,9 @@
     } else if (key === 'i') {
       event.preventDefault();
       toggleInspector();
+    } else if (key === 'x') {
+      event.preventDefault();
+      resetActiveSequencers();
     }
   });
   window.addEventListener('resize', scheduleCableDraw);
@@ -6612,9 +7727,41 @@
     });
   });
 
+  exportPatchSheetBtn?.addEventListener('click', exportPatchSheet);
+  copyShareLinkBtn?.addEventListener('click', copyShareLink);
+  roleColorsBtn?.addEventListener('click', () => {
+    roleColoredCables = !roleColoredCables;
+    try { window.localStorage?.setItem(ROLE_COLORS_STORAGE_KEY, String(roleColoredCables)); } catch {}
+    syncRoleColorButton();
+    scheduleCableDraw();
+    setStatus(roleColoredCables ? 'Cables colored by signal role (Clock, Pitch, Audio, Mod).' : 'Restored standard cable palette.', 'success');
+  });
+  midiLearnBtn?.addEventListener('click', () => {
+    midiLearnArmed = !midiLearnArmed;
+    midiLearnTarget = null;
+    midiLearnBtn.setAttribute('aria-pressed', String(midiLearnArmed));
+    midiLearnBtn.textContent = midiLearnArmed ? 'MIDI Learn: click knob…' : 'MIDI Learn';
+    setStatus(midiLearnArmed ? 'MIDI Learn armed: click any synth knob, then move a hardware CC knob.' : 'MIDI Learn cancelled.', 'normal');
+  });
+  rack.addEventListener('pointerdown', event => {
+    if (!midiLearnArmed) return;
+    const ctrl = event.target.closest('.control[data-instrument-id][data-parameter-id]');
+    if (!ctrl) return;
+    event.preventDefault();
+    event.stopPropagation();
+    midiLearnTarget = { instrumentId: ctrl.dataset.instrumentId, parameterId: ctrl.dataset.parameterId };
+    const def = definitionFor(midiLearnTarget.instrumentId, midiLearnTarget.parameterId);
+    const label = `${appData.specs[midiLearnTarget.instrumentId]?.name ?? midiLearnTarget.instrumentId} ${def?.name ?? midiLearnTarget.parameterId}`;
+    if (midiLearnBtn) midiLearnBtn.textContent = `Move CC for ${def?.name ?? 'knob'}…`;
+    setStatus(`Listening for hardware MIDI CC to bind to ${label}…`, 'success');
+  }, true);
+  syncRoleColorButton();
+
   try {
     assertRuntimeContract();
+    setScaffoldLevel(scaffoldLevel);
     renderRack();
+    tryLoadPatchFromUrlHash();
     updateSummary();
     syncHistoryControls();
     syncCheckpointControls();

@@ -800,9 +800,66 @@
           setStatusMessage(`Deleted “${take.name}” from this session.`);
           (list.querySelector?.('li input') ?? record).focus?.({ preventScroll: true });
         });
+        const debriefText = summarizeTakeDebrief(take);
+        if (debriefText) {
+          const debrief = document.createElement('p');
+          debrief.className = 'audio-recorder__debrief';
+          debrief.textContent = debriefText;
+          item.append(debrief);
+        }
         item.append(remove); list.append(item);
       }
     }
+    function summarizeTakeDebrief(take) {
+      if (!take || !take.frames || !Array.isArray(take.sumSq)) return '';
+      const labels = ['DFAM', 'M-32', 'SUB'];
+      const ids = ['dfam', 'mother32', 'subharmonicon'];
+      const dbs = [0, 1, 2].map(ch => {
+        const rms = Math.sqrt(Math.max(0, take.sumSq[ch]) / Math.max(1, take.frames));
+        return rms > 1e-5 ? Math.round(20 * Math.log10(rms)) : null;
+      });
+      const activeIdx = [0, 1, 2].filter(i => dbs[i] !== null && dbs[i] > -55);
+      const balancePart = activeIdx.length >= 2
+        ? (() => {
+          const activeDbs = activeIdx.map(i => dbs[i]);
+          const spread = Math.max(...activeDbs) - Math.min(...activeDbs);
+          const listStr = activeIdx.map(i => `${labels[i]} ${dbs[i]} dB`).join(' · ');
+          return `Balance: ${listStr} (~${spread} dB spread)`;
+        })()
+        : (activeIdx.length === 1
+          ? `Audible: ${labels[activeIdx[0]]} (${dbs[activeIdx[0]]} dB)`
+          : 'No strong audio captured');
+
+      const edits = { dfam: 0, mother32: 0, subharmonicon: 0 };
+      for (const entry of take.log ?? []) {
+        if (entry.type === 'control' && Object.hasOwn(edits, entry.instrumentId)) {
+          edits[entry.instrumentId] += 1;
+        }
+      }
+      const touched = ids.filter(id => edits[id] > 0).map((id, idx) => `${labels[ids.indexOf(id)]} (${edits[id]})`);
+      const untouched = ids.filter(id => edits[id] === 0).map(id => labels[ids.indexOf(id)]);
+      const crossCables = (take.finalState?.patches ?? []).filter(p => p.from?.instrumentId !== p.to?.instrumentId).length;
+
+      let nextFocus = 'Next take: try a 2-bar mute drop or Shift+click Return for a live transition.';
+      if (activeIdx.length < 2) {
+        const silentNames = [0, 1, 2].filter(i => !activeIdx.includes(i)).map(i => labels[i]).join('/');
+        nextFocus = `Next take: bring in ${silentNames} to practice multi-synth balance.`;
+      } else {
+        const activeDbs = activeIdx.map(i => dbs[i]);
+        const spread = Math.max(...activeDbs) - Math.min(...activeDbs);
+        if (spread > 10) {
+          const loudest = activeIdx.reduce((a, b) => (dbs[a] >= dbs[b] ? a : b));
+          nextFocus = `Next take: tame ${labels[loudest]} by ~${Math.min(12, spread - 4)} dB or mute it briefly for contrast.`;
+        } else if (crossCables === 0) {
+          nextFocus = 'Next take: add one cross-synth modulation cable (e.g. M-32 LFO TRI → DFAM VCF MOD).';
+        } else if (untouched.length) {
+          nextFocus = `Next take: sculpt ${untouched[0]} live while keeping the rest steady.`;
+        }
+      }
+      const movePart = touched.length ? `Edited: ${touched.join(', ')}.` : 'No knob moves logged.';
+      return `Debrief — ${balancePart}. ${movePart} ${nextFocus}`;
+    }
+
     function requestStop(reason = 'stopped') {
       if (!active) return Promise.resolve();
       const finished = new Promise(resolve => finishWaiters.push(resolve));
@@ -833,6 +890,11 @@
             active.parts[channel].push(result.bytes);
             active.clipped[channel] += result.clipped;
             active.invalid += result.invalid;
+            if (active.sumSq) {
+              let sq = 0;
+              for (let i = 0; i < samples.length; i += 1) sq += samples[i] * samples[i];
+              active.sumSq[channel] += sq;
+            }
           });
           active.frames += length; usedBytes += length * 12;
           const markerSuffix = active.markers.length
@@ -910,7 +972,7 @@
         const maxFrames = Math.min(Math.floor(context.sampleRate * maxSeconds), Math.floor((storageBytes - usedBytes) / 12));
         if (maxFrames < context.sampleRate) throw new Error('Session storage is full. Export and delete a take first.');
         active = { id: nextId++, name: `Take ${nextId - 1}`, frames: 0,
-          parts: [[], [], [], []], sampleRate: context.sampleRate, maxFrames,
+          parts: [[], [], [], []], sumSq: [0, 0, 0, 0], sampleRate: context.sampleRate, maxFrames,
           clipped: [0, 0, 0, 0], invalid: 0, exported: new Set(), exportedLogs: new Set(),
           logDirty: false, log: [], markers: [], activity: [], recordedAt: new Date().toISOString(),
           initialState: getSnapshot?.() ?? null, finalState: null };
