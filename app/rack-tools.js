@@ -514,24 +514,30 @@
     Object.freeze({
       id: 'serial-melt',
       name: 'Serial Filter Melt',
-      why: 'Subharmonicon chords flow through Mother-32’s ladder filter and then into DFAM’s percussive VCA/VCF, chopping lush harmonics into tight rhythmic stabs.',
+      why: 'Subharmonicon clocks the entire rack while its chords flow through Mother-32’s ladder filter and DFAM’s percussive VCA/VCF into tight BPM-locked rhythmic stabs.',
       performTip: 'Blend Mother-32 MIX and DFAM NOISE / EXT LEVEL—try Alt+click on the SUB pill for pure serial filtering.',
       coreCables: Object.freeze([
         ['subharmonicon', 'vca-out', 'mother32', 'ext-audio-in'],
-        ['mother32', 'vca-out', 'dfam', 'ext-audio-in']
+        ['mother32', 'vca-out', 'dfam', 'ext-audio-in'],
+        ['subharmonicon', 'clock-out', 'mother32', 'mult-in'],
+        ['mother32', 'mult-1-out', 'dfam', 'advance-clock-in'],
+        ['mother32', 'mult-2-out', 'mother32', 'tempo-in']
       ]),
       modPool: Object.freeze([
         ['mother32', 'lfo-triangle-out', 'subharmonicon', 'cutoff-in'],
         ['mother32', 'lfo-triangle-out', 'dfam', 'vcf-mod-in'],
-        ['subharmonicon', 'seq-1-clock-out', 'dfam', 'advance-clock-in']
+        ['dfam', 'vcf-eg-out', 'mother32', 'vcf-cutoff-in']
       ])
     }),
     Object.freeze({
       id: 'envelope-chat',
       name: 'Three-Envelope Conversation',
-      why: 'Each synth’s envelope shapes another synth’s filter or VCA, creating call-and-response movement where tweaking one decay reshapes the whole rack.',
+      why: 'Mother-32 locks all three synths to one shared clock while each synth’s envelope shapes another synth’s filter or VCA in synchronized call-and-response.',
       performTip: 'Slowly open Mother-32 DECAY and Subharmonicon VCA ATTACK to hear all three voices breathe together.',
       coreCables: Object.freeze([
+        ['mother32', 'assign-out', 'mother32', 'mult-in'],
+        ['mother32', 'mult-1-out', 'dfam', 'advance-clock-in'],
+        ['mother32', 'mult-2-out', 'subharmonicon', 'clock-in'],
         ['dfam', 'vcf-eg-out', 'mother32', 'vcf-cutoff-in'],
         ['mother32', 'eg-out', 'subharmonicon', 'cutoff-in'],
         ['subharmonicon', 'vca-eg-out', 'dfam', 'vca-cv-in']
@@ -544,13 +550,14 @@
     Object.freeze({
       id: 'baroque-lead',
       name: 'Baroque 3-VCO Stack',
-      why: 'Inspired by Moog’s Baroque As A Joke: Mother-32’s KB and GATE outputs drive DFAM and Subharmonicon together so the whole rack tracks as one thick harmonic lead.',
+      why: 'Inspired by Moog’s Baroque As A Joke: Mother-32’s KB, GATE, and ASSIGN clock drive DFAM and Subharmonicon together so the whole rack tracks in tight BPM & pitch unison.',
       performTip: 'Raise Mother-32 GLIDE and play the pad keyboard or sequencer—all three synths slide in unison.',
       coreCables: Object.freeze([
         ['mother32', 'kb-out', 'mother32', 'mult-in'],
         ['mother32', 'mult-1-out', 'dfam', 'vco-1-cv-in'],
         ['mother32', 'mult-2-out', 'subharmonicon', 'vco-1-in'],
-        ['mother32', 'gate-out', 'dfam', 'trigger-in']
+        ['mother32', 'gate-out', 'dfam', 'trigger-in'],
+        ['mother32', 'assign-out', 'subharmonicon', 'clock-in']
       ]),
       modPool: Object.freeze([
         ['mother32', 'lfo-triangle-out', 'subharmonicon', 'vco-1-pwm-in'],
@@ -561,10 +568,11 @@
     Object.freeze({
       id: 'ambient-drift',
       name: 'Ambient Undertone Drift',
-      why: 'Subharmonicon’s slow polyrhythmic clock gently steps DFAM while Mother-32’s slow triangle LFO splits through the MULT to sweep both filters in wide frequency lanes.',
+      why: 'Subharmonicon clocks both DFAM (via Seq 1) and Mother-32 (via Clock Out) while Mother-32’s slow triangle LFO sweeps both filters in wide frequency lanes.',
       performTip: 'Keep Subharmonicon VCA ATTACK long and gently nudge Mother-32 LFO RATE to shift the tide.',
       coreCables: Object.freeze([
         ['subharmonicon', 'seq-1-clock-out', 'dfam', 'advance-clock-in'],
+        ['subharmonicon', 'clock-out', 'mother32', 'tempo-in'],
         ['mother32', 'lfo-triangle-out', 'mother32', 'mult-in'],
         ['mother32', 'mult-1-out', 'subharmonicon', 'cutoff-in'],
         ['mother32', 'mult-2-out', 'dfam', 'vcf-mod-in']
@@ -651,6 +659,20 @@
   const SPICY_SUB_DIVS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 12]);
   const POLYRHYTHM_PAIRS = Object.freeze([[3, 4], [3, 5], [4, 5], [4, 7], [3, 7], [5, 7], [2, 3], [4, 6]]);
 
+  // Exact BPM <-> normalized tempo conversions matching runtime-data.js & DSP engines.
+  function dfamBpmToNorm(bpm) {
+    return roundStep(clamp01(Math.log(Math.max(10, Math.min(10000, bpm)) / 10) / Math.log(1000)));
+  }
+  function mother32BpmToNorm(bpm) {
+    return roundStep(clamp01((Math.max(20, Math.min(300, bpm)) - 20) / 280));
+  }
+  function subharmoniconBpmToNorm(bpm) {
+    return roundStep(clamp01(Math.log(Math.max(20, Math.min(3000, bpm)) / 20) / Math.log(150)));
+  }
+  function mother32NormToBpm(norm) {
+    return 20 + clamp01(norm) * 280;
+  }
+
   function smartRandomCombos() {
     return SMART_RANDOM_COMBOS.map(c => ({ id: c.id, name: c.name, why: c.why, performTip: c.performTip }));
   }
@@ -715,6 +737,7 @@
     }
 
     const parameterUpdates = { dfam: {}, mother32: {}, subharmonicon: {} };
+    let targetBpm = null;
     if (mode === 'both' || mode === 'knobs') {
       const setTarget = (inst, paramId, targetVal, direct = false) => {
         const cur = currentState?.instruments?.[inst]?.parameters?.[paramId];
@@ -727,6 +750,19 @@
       const isSerial = archetype.id === 'serial-melt';
       const isBaroque = archetype.id === 'baroque-lead';
       const maxRes = intensity === 'wild' ? 0.78 : (intensity === 'musical' ? 0.60 : 0.42);
+
+      // Unified BPM target so all three Moogs lock to the exact same tempo (even without clock cables!).
+      if (!lockRhythm) {
+        if (scope === 'rack') {
+          const minBpm = isAmbient ? 78 : (isIndustrial ? 118 : 104);
+          const maxBpm = isAmbient ? 104 : (isIndustrial ? 142 : 134);
+          targetBpm = Math.round(minBpm + rng() * (maxBpm - minBpm));
+        } else {
+          // Single-synth roll inherits the current rack's Mother-32 BPM so it stays locked to its neighbors.
+          const m32Norm = currentState?.instruments?.mother32?.parameters?.['seq.tempo-gate-length'];
+          targetBpm = Math.round(Number.isFinite(m32Norm) ? mother32NormToBpm(m32Norm) : 120);
+        }
+      }
 
       // Spectral frequency-lane allocation so the three synths don't fight in the same band.
       const lanes = [between(0.24, 0.40), between(0.42, 0.62), between(0.58, 0.80)];
@@ -754,8 +790,8 @@
           DFAM_PITCH_IDS.forEach(pid => setTarget('dfam', pid, between(0.34, 0.66)));
         }
         if (!lockRhythm) {
-          // Keep DFAM tempo safely inside Mother-32's 300 BPM follower ceiling.
-          setTarget('dfam', 'seq.tempo', isAmbient ? between(0.22, 0.36) : between(0.32, 0.46));
+          // Lock DFAM tempo knob directly to the shared rack BPM (safely inside Mother-32's 300 BPM ceiling).
+          setTarget('dfam', 'seq.tempo', dfamBpmToNorm(targetBpm), true);
           const contour = pick(DFAM_GROOVE_CONTOURS);
           DFAM_VELOCITY_IDS.forEach((vid, i) => {
             const jitter = contour[i] > 0.05 ? between(-0.08, 0.08) : 0;
@@ -782,7 +818,7 @@
           setTarget('mother32', 'kb.glide', isBaroque ? between(0.16, 0.44) : between(0.0, 0.22));
         }
         if (!lockRhythm) {
-          setTarget('mother32', 'seq.tempo-gate-length', isAmbient ? between(0.28, 0.44) : between(0.40, 0.62));
+          setTarget('mother32', 'seq.tempo-gate-length', mother32BpmToNorm(targetBpm), true);
         }
       }
 
@@ -826,7 +862,7 @@
           setTarget('subharmonicon', 'rhythm.generator[3].assign.seq1', 0, true);
           setTarget('subharmonicon', 'rhythm.generator[3].assign.seq2', 0, true);
           if (extraR3) setTarget('subharmonicon', 'rhythm.generator[2]', rhythmDivisorToNorm(pick([2, 3, 5, 6, 8])), true);
-          setTarget('subharmonicon', 'rhythm.tempo', isAmbient ? between(0.28, 0.44) : between(0.42, 0.60));
+          setTarget('subharmonicon', 'rhythm.tempo', subharmoniconBpmToNorm(targetBpm), true);
         }
       }
     }
@@ -836,6 +872,7 @@
       mode,
       scope,
       intensity,
+      targetBpm,
       cables,
       parameterUpdates
     };

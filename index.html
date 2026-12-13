@@ -2477,6 +2477,97 @@
     .randomizer-result__title { margin: 0; font-weight: 700; color: var(--amber-hi); }
     .randomizer-result__why { margin: 0; color: var(--ink); }
     .randomizer-result__tip { margin: 0; color: var(--cue-hi); font-size: .68rem; }
+    .visualizer-canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #080b0f;
+      border: 1px solid #3c3931;
+      border-radius: .36rem;
+      margin-bottom: .42rem;
+    }
+    .visualizer-controls {
+      display: grid;
+      gap: .38rem;
+      font-size: .71rem;
+    }
+    .visualizer-controls label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .4rem;
+      color: var(--muted);
+    }
+    .visualizer-controls select {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: .24rem .34rem;
+      font-size: .72rem;
+      color: var(--ink);
+      background: #1d1c18;
+      border: 1px solid #4e4a3f;
+      border-radius: .3rem;
+    }
+    .visualizer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3rem;
+      align-items: center;
+    }
+    .visualizer-actions button { padding: .28rem .52rem; font-size: .71rem; }
+    .visualizer-rec-btn[aria-pressed="true"] {
+      color: #171713;
+      background: var(--red);
+      border-color: var(--red);
+      font-weight: 700;
+    }
+    .visualizer-meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: .67rem;
+      line-height: 1.35;
+    }
+    body[data-visualizer-theater="true"] .inspector { z-index: 90; overflow: visible; }
+    body[data-visualizer-theater="true"] .inspector-body { overflow: visible; }
+    #visualizerCard[data-theater="true"] {
+      position: fixed;
+      inset: 1.25rem;
+      z-index: 95;
+      display: flex !important;
+      flex-direction: column;
+      max-height: none;
+      padding: .8rem 1rem;
+      background: rgba(11, 13, 16, .97);
+      border: 1px solid #555044;
+      border-radius: .65rem;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .82);
+    }
+    #visualizerCard[data-theater="true"] > details {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    #visualizerCard[data-theater="true"] .card__disclosure-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    #visualizerCard[data-theater="true"] .visualizer-canvas {
+      flex: 1 1 auto;
+      width: auto;
+      max-width: 100%;
+      max-height: calc(100vh - 11.5rem);
+      margin: 0 auto .55rem;
+      object-fit: contain;
+    }
+    #visualizerCard[data-theater="true"] .visualizer-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem .8rem;
+    }
     .audio-recorder__export-bundle { color: #171713 !important; background: var(--amber) !important; border-color: var(--amber) !important; font-weight: 700; }
     .audio-recorder__individual { margin-top: .3rem; }
     .audio-recorder__individual summary { color: var(--muted); font-size: .69rem; cursor: pointer; }
@@ -2803,6 +2894,33 @@
         </div>
         <div id="analysisInsights" class="analysis-insights" aria-live="polite"></div>
       </section>
+      <section id="visualizerCard" class="card card--visualizer" data-inspector-pane="sound" data-theater="false" aria-label="Live generative visualizer and video export">
+        <details id="visualizerDetails" class="card__disclosure">
+          <summary class="card__summary"><h2>Live visualizer &amp; video</h2></summary>
+          <div class="card__disclosure-body">
+            <canvas id="visualizerCanvas" class="visualizer-canvas" width="1280" height="720" aria-label="Live Moog generative narrative simulation"></canvas>
+            <div class="visualizer-controls">
+              <label for="visualizerModeSelect">World
+                <select id="visualizerModeSelect"></select>
+              </label>
+              <label for="visualizerTrails">Warp &amp; trails
+                <input id="visualizerTrails" type="range" min="0.1" max="0.96" step="0.02" value="0.72">
+              </label>
+              <label style="justify-content:flex-start;cursor:pointer">
+                <input id="visualizerOverlay" type="checkbox" checked>
+                Story &amp; patch overlay
+              </label>
+              <div class="visualizer-actions">
+                <button id="visualizerRecordBtn" class="visualizer-rec-btn" type="button" aria-pressed="false" title="Record 60fps 720p video with live Moog audio">Record Video</button>
+                <button id="visualizerPngBtn" type="button" title="Save current frame as 1280×720 PNG">Save PNG</button>
+                <button id="visualizerTheaterBtn" type="button" aria-pressed="false" title="Expand visualizer to theater overlay (Esc closes)">Theater</button>
+                <button id="visualizerPopoutBtn" type="button" aria-pressed="false" title="Send visualizer to a separate browser tab with its own Fullscreen (F)">New Tab</button>
+              </div>
+              <p id="visualizerStatus" class="visualizer-meta" aria-live="polite">Nature of Code living simulations driven by your Moogs, knobs, and patch cables.</p>
+            </div>
+          </div>
+        </details>
+      </section>
       <section id="experimentCard" class="card card--experiment" data-inspector-pane="sound" aria-label="Listening experiment">
         <details class="card__disclosure">
           <summary class="card__summary"><h2>Listening experiment</h2></summary>
@@ -3018,6 +3136,7 @@
   <script src="app/audio-recorder.js"></script>
   <script src="app/signal-flow.js"></script>
   <script src="app/rack-tools.js"></script>
+  <script src="app/visualizer.js"></script>
   <script src="app/app.js"></script>
 </body>
 </html>

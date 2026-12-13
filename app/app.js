@@ -12,6 +12,7 @@
   const variationsApi = window.MOOG_VARIATIONS;
   const experimentsApi = window.MOOG_EXPERIMENTS;
   const rackToolsApi = window.MOOG_RACK_TOOLS;
+  const visualizerApi = window.MOOG_VISUALIZER;
   if (!appData || !coachApi || !polyrhythm || !workletSource || !mother32Patterns || !mother32EditorApi || !recorderApi || !historyApi || !variationsApi || !experimentsApi || !rackToolsApi) {
     document.body.textContent = 'The local runtime bundle is incomplete.';
     return;
@@ -189,6 +190,17 @@
   const randomResultTitle = document.querySelector('#randomResultTitle');
   const randomResultWhy = document.querySelector('#randomResultWhy');
   const randomResultTip = document.querySelector('#randomResultTip');
+  const visualizerCard = document.querySelector('#visualizerCard');
+  const visualizerDetails = document.querySelector('#visualizerDetails');
+  const visualizerCanvas = document.querySelector('#visualizerCanvas');
+  const visualizerModeSelect = document.querySelector('#visualizerModeSelect');
+  const visualizerTrails = document.querySelector('#visualizerTrails');
+  const visualizerOverlay = document.querySelector('#visualizerOverlay');
+  const visualizerRecordBtn = document.querySelector('#visualizerRecordBtn');
+  const visualizerPngBtn = document.querySelector('#visualizerPngBtn');
+  const visualizerTheaterBtn = document.querySelector('#visualizerTheaterBtn');
+  const visualizerPopoutBtn = document.querySelector('#visualizerPopoutBtn');
+  const visualizerStatus = document.querySelector('#visualizerStatus');
   const knobPopover = document.createElement('div');
   knobPopover.id = 'knobValuePopover';
   knobPopover.className = 'knob-popover';
@@ -262,6 +274,8 @@
   let audioDestinationGains = Object.create(null);
   let audioCrossConnections = [];
   let audioAnalysisGraph = null;
+  let visualizerInstance = null;
+  let visualizerAudioDest = null;
   const voiceMixState = {
     dfam: { muted: false, serialBypass: false },
     mother32: { muted: false, serialBypass: false },
@@ -1618,13 +1632,21 @@
   function computeClockHierarchy() {
     const patches = projectState.patches ?? [];
     const clockInIds = new Set(['advance-clock-in', 'tempo-in', 'clock-in']);
-    const clockPatches = patches.filter(p => p.from.instrumentId !== p.to.instrumentId && clockInIds.has(p.to.jackId));
+    const multIn = patches.find(p => p.to.instrumentId === 'mother32' && p.to.jackId === 'mult-in');
+    const isExternalMultOut = p => (
+      p.from.instrumentId === 'mother32'
+      && (p.from.jackId === 'mult-1-out' || p.from.jackId === 'mult-2-out')
+      && multIn && multIn.from.instrumentId !== 'mother32'
+    );
+    const clockPatches = patches.filter(p => (
+      clockInIds.has(p.to.jackId)
+      && (p.from.instrumentId !== p.to.instrumentId || isExternalMultOut(p))
+    ));
     const followers = new Set(clockPatches.map(p => p.to.instrumentId));
     const sources = new Set(clockPatches.map(p => p.from.instrumentId));
-    const multIn = patches.find(p => p.to.instrumentId === 'mother32' && p.to.jackId === 'mult-in');
     const resolveRoot = id => {
       if (id === 'mother32' && multIn && multIn.from.instrumentId !== 'mother32') {
-        const usesMultOut = clockPatches.some(p => p.from.instrumentId === 'mother32' && (p.from.jackId === 'mult-1-out' || p.from.jackId === 'mult-2-out'));
+        const usesMultOut = clockPatches.some(isExternalMultOut);
         if (usesMultOut) return multIn.from.instrumentId;
       }
       return id;
@@ -2647,6 +2669,9 @@
     }
     renderPerformanceMeter(timestamp);
     updatePolyrhythmCursors();
+    if (visualizerInstance && (visualizerDetails?.open || visualizerInstance.isRecordingVideo() || visualizerInstance.isPopoutOpen() || visualizerCard?.dataset.theater === 'true')) {
+      visualizerInstance.renderFrame(timestamp);
+    }
     if (earAuditionEndsAt > 0 && performance.now() >= earAuditionEndsAt) {
       finishEarAudition();
     }
@@ -3722,7 +3747,19 @@
     } else if (definition.kind === 'button') {
       value = value >= 0.5 ? 1 : 0;
     }
+    const prevValue = projectState.instruments[instrumentId].parameters[parameterId];
     projectState.instruments[instrumentId].parameters[parameterId] = value;
+    if (visualizerInstance && Number.isFinite(prevValue) && Math.abs(value - prevValue) > 0.0005) {
+      visualizerInstance.notifyGesture?.({
+        kind: 'knob',
+        instrumentId,
+        parameterId,
+        label: definition.name || parameterId,
+        value,
+        delta: value - prevValue,
+        atMs: performance.now()
+      });
+    }
     syncControlElement(control);
     if (guidedProposal && !auditionState) syncGuidedControls({ commit: false });
     // The readout reports both reasons a routed sequencer can stay silent, so the EG
@@ -3790,6 +3827,33 @@
 
   function recordCableChange(label, before) {
     if (applyingHistory) return;
+    if (visualizerInstance && Array.isArray(before)) {
+      const beforeKeys = new Set(before.map(p => `${endpointKey(p.from)}->${endpointKey(p.to)}`));
+      const afterKeys = new Set(projectState.patches.map(p => `${endpointKey(p.from)}->${endpointKey(p.to)}`));
+      const added = projectState.patches.find(p => !beforeKeys.has(`${endpointKey(p.from)}->${endpointKey(p.to)}`));
+      const removed = before.find(p => !afterKeys.has(`${endpointKey(p.from)}->${endpointKey(p.to)}`));
+      if (added) {
+        visualizerInstance.notifyGesture?.({
+          kind: 'patch-add',
+          instrumentId: added.from.instrumentId,
+          from: added.from,
+          to: added.to,
+          label: `${endpointLabel(added.from)} → ${endpointLabel(added.to)}`,
+          count: projectState.patches.length,
+          atMs: performance.now()
+        });
+      } else if (removed) {
+        visualizerInstance.notifyGesture?.({
+          kind: 'patch-remove',
+          instrumentId: removed.from.instrumentId,
+          from: removed.from,
+          to: removed.to,
+          label: `${endpointLabel(removed.from)} ✕ ${endpointLabel(removed.to)}`,
+          count: projectState.patches.length,
+          atMs: performance.now()
+        });
+      }
+    }
     markVariationOfferStale();
     syncGuidedControls({ commit: true });
     editHistory = historyApi.record(editHistory, {
@@ -3819,7 +3883,19 @@
     );
     if (control) setParameterValue(control, value);
     else {
+      const prevValue = projectState.instruments[instrumentId].parameters[parameterId];
       projectState.instruments[instrumentId].parameters[parameterId] = value;
+      if (visualizerInstance && Number.isFinite(prevValue) && Math.abs(value - prevValue) > 0.0005) {
+        visualizerInstance.notifyGesture?.({
+          kind: 'knob',
+          instrumentId,
+          parameterId,
+          label: definitionFor(instrumentId, parameterId)?.name || parameterId,
+          value,
+          delta: value - prevValue,
+          atMs: performance.now()
+        });
+      }
       scheduleAudioParameter(instrumentId, parameterId, value);
     }
   }
@@ -7814,12 +7890,20 @@
     syncHistoryControls();
     renderSessionRecap();
     if (randomResult && randomResultTitle && randomResultWhy && randomResultTip) {
-      randomResultTitle.textContent = `${roll.archetype.name} · ${cableCount} cable${cableCount === 1 ? '' : 's'} · ${roll.intensity}`;
+      const bpmTag = roll.targetBpm ? ` · ≈${roll.targetBpm} BPM synced` : '';
+      randomResultTitle.textContent = `${roll.archetype.name} · ${cableCount} cable${cableCount === 1 ? '' : 's'}${bpmTag} · ${roll.intensity}`;
       randomResultWhy.textContent = roll.archetype.why;
       randomResultTip.textContent = `Perform tip: ${roll.archetype.performTip}`;
       randomResult.hidden = false;
     }
     if (randomTraceBtn) randomTraceBtn.hidden = cableCount === 0;
+    visualizerInstance?.notifyGesture?.({
+      kind: 'random-roll',
+      instrumentId: 'mother32',
+      label: roll.archetype.name,
+      count: cableCount,
+      atMs: performance.now()
+    });
     if (audioRecorder.recording) {
       audioRecorder.noteActivity({ kind: 'randomizer', text: `${label} (${roll.mode}, ${roll.intensity})` });
     }
@@ -7833,6 +7917,226 @@
     setTraceMode(true);
     scheduleCableDraw();
   });
+
+  if (visualizerApi && visualizerCanvas) {
+    function visualizerFrameData() {
+      const dfamP = projectState.instruments.dfam.parameters;
+      const m32P = projectState.instruments.mother32.parameters;
+      const subP = projectState.instruments.subharmonicon.parameters;
+      const graph = audioAnalysisGraph;
+      const waveforms = { dfam: null, mother32: null, subharmonicon: null, mix: null };
+      const levels = { dfam: 0, mother32: 0, subharmonicon: 0, mix: 0 };
+      let spectrum = null;
+      const bands = { bass: 0, mid: 0, treble: 0 };
+
+      if (graph?.connected && audioContext?.state === 'running') {
+        for (const id of ['dfam', 'mother32', 'subharmonicon', 'mix']) {
+          const analyser = graph.analyzers[id];
+          const buf = graph.buffers[id]?.time;
+          if (!analyser || !buf) continue;
+          analyser.getFloatTimeDomainData(buf);
+          waveforms[id] = buf;
+          let sumSq = 0;
+          for (let i = 0; i < buf.length; i += 4) sumSq += buf[i] * buf[i];
+          const rms = Math.sqrt(sumSq / (buf.length / 4));
+          levels[id] = Math.min(1, rms * 14);
+        }
+        const mixAnalyser = graph.analyzers.mix;
+        const freqBuf = graph.buffers.mix?.frequency;
+        if (mixAnalyser && freqBuf) {
+          mixAnalyser.getFloatFrequencyData(freqBuf);
+          spectrum = freqBuf;
+          const normDb = db => Math.max(0, Math.min(1, (db + 92) / 68));
+          let bassSum = 0;
+          let midSum = 0;
+          let trebleSum = 0;
+          for (let i = 1; i <= 10 && i < freqBuf.length; i += 1) bassSum += normDb(freqBuf[i]);
+          for (let i = 11; i <= 56 && i < freqBuf.length; i += 1) midSum += normDb(freqBuf[i]);
+          for (let i = 57; i <= 180 && i < freqBuf.length; i += 1) trebleSum += normDb(freqBuf[i]);
+          bands.bass = bassSum / 10;
+          bands.mid = midSum / 46;
+          bands.treble = trebleSum / 124;
+        }
+      }
+
+      const clock = computeClockHierarchy();
+      const phaseInfo = currentSubharmoniconPhaseFraction();
+      const rhythms = subharmoniconRhythms();
+      return {
+        masterBpm: clock.masterBpm,
+        polyrhythmPhase: phaseInfo ? phaseInfo.fraction : null,
+        horizonLabel: phaseInfo ? `Tick ${phaseInfo.currentTick}/${phaseInfo.horizonTicks}` : '',
+        patches: projectState.patches ?? [],
+        levels,
+        waveforms,
+        spectrum,
+        bands,
+        steps: {
+          dfam: coachTransport.dfam?.lastStep ?? -1,
+          mother32: coachTransport.mother32?.lastStep ?? -1,
+          subharmonicon: coachTransport.subharmonicon?.lastStep ?? -1
+        },
+        knobs: {
+          dfam: {
+            cutoff: dfamP['vcf.cutoff'] ?? 0.5,
+            resonance: dfamP['vcf.resonance'] ?? 0,
+            fm: dfamP['vco.vco1-to-vco2-fm-amount'] ?? 0.5,
+            hardSync: dfamP['vco.hard-sync'] ?? 0,
+            vcaDecay: dfamP['vca.vca-decay'] ?? 0.5,
+            vco1Freq: dfamP['vco.vco1-frequency'] ?? 0.5,
+            vco2Freq: dfamP['vco.vco2-frequency'] ?? 0.5,
+            velocities: rackToolsApi.DFAM_VELOCITY_IDS.map(id => dfamP[id] ?? 0.5)
+          },
+          mother32: {
+            cutoff: m32P['vcf.cutoff'] ?? 0.5,
+            resonance: m32P['vcf.resonance'] ?? 0,
+            lfoRate: m32P['lfo.lfo-rate'] ?? 0.5,
+            vcfMod: Math.abs((m32P['vcf.vcf-mod-amount'] ?? 0) - 0.5) * 2,
+            decay: m32P['eg.decay'] ?? 0.5,
+            pulseWidth: m32P['vco.pulse-width'] ?? 0.5,
+            frequency: m32P['vco.frequency'] ?? 0.5,
+            glide: m32P['vco.glide'] ?? 0
+          },
+          subharmonicon: {
+            cutoff: subP['vcf.cutoff'] ?? 0.5,
+            resonance: subP['vcf.resonance'] ?? 0,
+            vcaDecay: subP['vca.vca-decay'] ?? 0.5,
+            vco1Freq: subP['osc1.vco-1-freq'] ?? 0.5,
+            vco2Freq: subP['osc2.vco-2-freq'] ?? 0.5,
+            sub1Div: rackToolsApi.normToSubDivisor(subP['osc1.sub-1-freq-vco-1'] ?? 0),
+            sub2Div: rackToolsApi.normToSubDivisor(subP['osc2.sub-1-freq-vco-2'] ?? 0),
+            rhythms
+          }
+        }
+      };
+    }
+
+    function ensureVisualizerAudioStream() {
+      if (!audioContext || !audioAnalysisGraph?.mixBus) return null;
+      if (!visualizerAudioDest || visualizerAudioDest.context !== audioContext) {
+        visualizerAudioDest = audioContext.createMediaStreamDestination();
+        audioAnalysisGraph.mixBus.connect(visualizerAudioDest);
+      }
+      return visualizerAudioDest.stream;
+    }
+
+    async function toggleVisualizerVideoRecording() {
+      if (visualizerInstance.isRecordingVideo()) {
+        visualizerInstance.stopVideoRecording();
+        setStatus('Finalizing visualizer video export…', 'success');
+        return;
+      }
+      if (!audioContext || audioContext.state !== 'running') {
+        await toggleAudio();
+      }
+      // Make sure analysis mixBus is connected so live Moog audio feeds the video stream!
+      connectAudioAnalysis();
+      const res = visualizerInstance.startVideoRecording();
+      if (!res.ok) setStatus(res.reason, 'warning');
+      else setStatus('Recording 720p visualizer video with live Moog audio.', 'success');
+    }
+
+    visualizerInstance = visualizerApi.create({
+      canvas: visualizerCanvas,
+      getFrameData: visualizerFrameData,
+      getAudioStream: ensureVisualizerAudioStream,
+      onVideoStateChange: info => {
+        if (!visualizerRecordBtn) return;
+        visualizerRecordBtn.setAttribute('aria-pressed', String(Boolean(info.recording)));
+        visualizerRecordBtn.textContent = info.recording ? 'Stop & Save Video' : 'Record Video';
+        if (visualizerStatus) {
+          visualizerStatus.textContent = info.recording
+            ? 'Recording 60 fps HD video + live Moog audio…'
+            : `Saved ${info.filename} (${(info.bytes / (1024 * 1024)).toFixed(2)} MB).`;
+        }
+      },
+      onPopoutStateChange: info => {
+        if (!visualizerPopoutBtn) return;
+        visualizerPopoutBtn.setAttribute('aria-pressed', String(Boolean(info.open)));
+        visualizerPopoutBtn.textContent = info.open ? 'Focus Tab' : 'New Tab';
+        if (visualizerStatus) {
+          visualizerStatus.textContent = info.open
+            ? 'Live stage active in a separate tab — press F or click Fullscreen there while you play the rack here.'
+            : (visualizerInstance.modes.find(item => item.id === visualizerInstance.getMode())?.desc || '');
+        }
+      },
+      onControlSync: sync => {
+        if (sync.mode && visualizerModeSelect) {
+          visualizerModeSelect.value = sync.mode;
+          const m = visualizerInstance.modes.find(item => item.id === sync.mode);
+          if (visualizerStatus && m) visualizerStatus.textContent = m.desc;
+        }
+        if (Number.isFinite(sync.trailLevel) && visualizerTrails) {
+          visualizerTrails.value = String(sync.trailLevel);
+        }
+        if (typeof sync.showOverlay === 'boolean' && visualizerOverlay) {
+          visualizerOverlay.checked = sync.showOverlay;
+        }
+      },
+      onRequestRecordToggle: () => {
+        toggleVisualizerVideoRecording();
+      }
+    });
+    visualizerInstance.resize(1280, 720);
+
+    if (visualizerModeSelect) {
+      visualizerModeSelect.replaceChildren(...visualizerInstance.modes.map(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.name;
+        return opt;
+      }));
+      const initialMode = visualizerInstance.modes[0];
+      if (visualizerStatus && initialMode) visualizerStatus.textContent = initialMode.desc;
+      visualizerModeSelect.addEventListener('change', () => {
+        visualizerInstance.setMode(visualizerModeSelect.value);
+        const m = visualizerInstance.modes.find(item => item.id === visualizerModeSelect.value);
+        if (visualizerStatus && m) visualizerStatus.textContent = m.desc;
+      });
+    }
+    visualizerTrails?.addEventListener('input', () => {
+      visualizerInstance.setTrailLevel(Number(visualizerTrails.value));
+    });
+    visualizerOverlay?.addEventListener('change', () => {
+      visualizerInstance.setShowOverlay(visualizerOverlay.checked);
+    });
+    visualizerPngBtn?.addEventListener('click', () => {
+      visualizerInstance.savePngSnapshot();
+      setStatus('Saved 1280×720 visualizer PNG frame.', 'success');
+    });
+    visualizerRecordBtn?.addEventListener('click', toggleVisualizerVideoRecording);
+    visualizerPopoutBtn?.addEventListener('click', () => {
+      if (audioContext?.state === 'running') connectAudioAnalysis();
+      const res = visualizerInstance.openPopoutStage();
+      if (!res.ok) {
+        setStatus(res.reason, 'warning');
+        if (visualizerStatus) visualizerStatus.textContent = res.reason;
+      } else {
+        setStatus(res.focused
+          ? 'Focused the separate visualizer stage tab.'
+          : 'Sent live visualizer to a new tab with independent Fullscreen (press F there).', 'success');
+      }
+    });
+    function setVisualizerTheater(open) {
+      if (!visualizerCard) return;
+      const flag = Boolean(open);
+      visualizerCard.dataset.theater = String(flag);
+      document.body.dataset.visualizerTheater = String(flag);
+      if (visualizerTheaterBtn) {
+        visualizerTheaterBtn.setAttribute('aria-pressed', String(flag));
+        visualizerTheaterBtn.textContent = flag ? 'Exit Theater' : 'Theater';
+      }
+      if (flag && visualizerDetails) visualizerDetails.open = true;
+    }
+    visualizerTheaterBtn?.addEventListener('click', () => {
+      setVisualizerTheater(visualizerCard?.dataset.theater !== 'true');
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && visualizerCard?.dataset.theater === 'true') {
+        setVisualizerTheater(false);
+      }
+    });
+  }
 
   exportPatchSheetBtn?.addEventListener('click', exportPatchSheet);
   copyShareLinkBtn?.addEventListener('click', copyShareLink);
