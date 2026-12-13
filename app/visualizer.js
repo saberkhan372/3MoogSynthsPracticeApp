@@ -226,7 +226,8 @@
     return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
   }
 
-  function roundRectPath(ctx, x, y, w, h, r) {
+  function roundRectPath(ctx, x, y, w, h, radius) {
+    const r = Math.max(0, Math.min(radius, w * 0.5, h * 0.5));
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.lineTo(x + w - r, y);
@@ -3689,24 +3690,26 @@
         ctx.fillRect(pad + 7, pad + 61, (topBoxW - 26) * prog, 2);
       }
 
-      // Live Direct-Touch Gesture Callout Badge (only visible for 2.6s while twisting a knob or patching!).
+      // Live Direct-Touch Gesture Callout Badge (crisp top-right pill, never overlaps top-left HUD!).
       if (gesture.badgeLife > 0.05 && gesture.badge) {
         const gCol = SYNTH_COLORS[gesture.instrumentId] || SYNTH_COLORS.mother32;
+        const isRec = Boolean(videoRecorder && videoRecorder.state === 'recording');
         ctx.save();
         ctx.globalAlpha = clamp(gesture.badgeLife * 1.2, 0, 1);
         ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
-        const gw = Math.min(width - 180, ctx.measureText(gesture.badge).width + 26);
-        const gx = width * 0.5 - gw * 0.5;
-        const gy = pad + (topBoxH > 70 ? 2 : 0);
-        roundRectPath(ctx, gx, gy - 4, gw, 26, 999);
+        const maxBadgeW = Math.max(220, width - topBoxW - pad * 3);
+        const gw = Math.min(maxBadgeW, ctx.measureText(gesture.badge).width + 26);
+        const gx = width - pad - gw + 4;
+        const gy = pad + (isRec ? 30 : 0);
+        roundRectPath(ctx, gx, gy - 4, gw, 26, 13);
         ctx.fillStyle = 'rgba(10, 14, 22, 0.92)';
         ctx.fill();
         ctx.strokeStyle = rgba(gCol.r, gCol.g, gCol.b, 0.78);
         ctx.lineWidth = 1.4;
         ctx.stroke();
-        ctx.textAlign = 'center';
+        ctx.textAlign = 'right';
         ctx.fillStyle = '#f8f4ea';
-        ctx.fillText(gesture.badge, width * 0.5, gy + 2);
+        ctx.fillText(gesture.badge, gx + gw - 13, gy + 2);
         ctx.restore();
       }
 
