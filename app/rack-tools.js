@@ -475,6 +475,372 @@
     return null;
   }
 
+  // --- Smart Randomizer: curated 3-tier & single-synth archetypes with musical guardrails ---
+  const SMART_RANDOM_COMBOS = Object.freeze([
+    Object.freeze({
+      id: 'polyrhythm',
+      name: 'Hypnotic Polyrhythm',
+      why: 'Mother-32 locks DFAM and Subharmonicon to one shared clock while contrasting Subharmonicon divisors weave evolving accents and the LFO breathes across the filters.',
+      performTip: 'Ride Subharmonicon RHYTHM 1–2 and CUTOFF, or mute DFAM for 2 bars to let the polyrhythm float.',
+      coreCables: Object.freeze([
+        ['mother32', 'assign-out', 'mother32', 'mult-in'],
+        ['mother32', 'mult-1-out', 'dfam', 'advance-clock-in'],
+        ['mother32', 'mult-2-out', 'subharmonicon', 'clock-in']
+      ]),
+      modPool: Object.freeze([
+        ['mother32', 'lfo-triangle-out', 'dfam', 'vcf-mod-in'],
+        ['mother32', 'lfo-triangle-out', 'subharmonicon', 'cutoff-in'],
+        ['dfam', 'vcf-eg-out', 'mother32', 'vcf-cutoff-in'],
+        ['subharmonicon', 'vcf-eg-out', 'dfam', 'vcf-decay-in']
+      ])
+    }),
+    Object.freeze({
+      id: 'industrial',
+      name: 'Driving Drum-Led Groove',
+      why: 'DFAM leads the rack clock (kept safely inside Mother-32’s range) and its filter envelope pumps Mother-32’s cutoff on every accented hit.',
+      performTip: 'Sweep DFAM VCO DECAY and NOISE / VCF MOD to build tension, then Shift+click Return for a drop.',
+      coreCables: Object.freeze([
+        ['dfam', 'trigger-out', 'mother32', 'mult-in'],
+        ['mother32', 'mult-1-out', 'subharmonicon', 'clock-in'],
+        ['mother32', 'mult-2-out', 'mother32', 'tempo-in'],
+        ['dfam', 'vcf-eg-out', 'mother32', 'vcf-cutoff-in']
+      ]),
+      modPool: Object.freeze([
+        ['dfam', 'vco-eg-out', 'subharmonicon', 'cutoff-in'],
+        ['mother32', 'lfo-square-out', 'dfam', 'fm-1-to-2-amount-in'],
+        ['dfam', 'velocity-out', 'mother32', 'vcf-res-in']
+      ])
+    }),
+    Object.freeze({
+      id: 'serial-melt',
+      name: 'Serial Filter Melt',
+      why: 'Subharmonicon chords flow through Mother-32’s ladder filter and then into DFAM’s percussive VCA/VCF, chopping lush harmonics into tight rhythmic stabs.',
+      performTip: 'Blend Mother-32 MIX and DFAM NOISE / EXT LEVEL—try Alt+click on the SUB pill for pure serial filtering.',
+      coreCables: Object.freeze([
+        ['subharmonicon', 'vca-out', 'mother32', 'ext-audio-in'],
+        ['mother32', 'vca-out', 'dfam', 'ext-audio-in']
+      ]),
+      modPool: Object.freeze([
+        ['mother32', 'lfo-triangle-out', 'subharmonicon', 'cutoff-in'],
+        ['mother32', 'lfo-triangle-out', 'dfam', 'vcf-mod-in'],
+        ['subharmonicon', 'seq-1-clock-out', 'dfam', 'advance-clock-in']
+      ])
+    }),
+    Object.freeze({
+      id: 'envelope-chat',
+      name: 'Three-Envelope Conversation',
+      why: 'Each synth’s envelope shapes another synth’s filter or VCA, creating call-and-response movement where tweaking one decay reshapes the whole rack.',
+      performTip: 'Slowly open Mother-32 DECAY and Subharmonicon VCA ATTACK to hear all three voices breathe together.',
+      coreCables: Object.freeze([
+        ['dfam', 'vcf-eg-out', 'mother32', 'vcf-cutoff-in'],
+        ['mother32', 'eg-out', 'subharmonicon', 'cutoff-in'],
+        ['subharmonicon', 'vca-eg-out', 'dfam', 'vca-cv-in']
+      ]),
+      modPool: Object.freeze([
+        ['mother32', 'lfo-triangle-out', 'dfam', 'vcf-mod-in'],
+        ['subharmonicon', 'vcf-eg-out', 'mother32', 'vco-mod-in']
+      ])
+    }),
+    Object.freeze({
+      id: 'baroque-lead',
+      name: 'Baroque 3-VCO Stack',
+      why: 'Inspired by Moog’s Baroque As A Joke: Mother-32’s KB and GATE outputs drive DFAM and Subharmonicon together so the whole rack tracks as one thick harmonic lead.',
+      performTip: 'Raise Mother-32 GLIDE and play the pad keyboard or sequencer—all three synths slide in unison.',
+      coreCables: Object.freeze([
+        ['mother32', 'kb-out', 'mother32', 'mult-in'],
+        ['mother32', 'mult-1-out', 'dfam', 'vco-1-cv-in'],
+        ['mother32', 'mult-2-out', 'subharmonicon', 'vco-1-in'],
+        ['mother32', 'gate-out', 'dfam', 'trigger-in']
+      ]),
+      modPool: Object.freeze([
+        ['mother32', 'lfo-triangle-out', 'subharmonicon', 'vco-1-pwm-in'],
+        ['mother32', 'lfo-triangle-out', 'dfam', 'vcf-mod-in'],
+        ['mother32', 'eg-out', 'subharmonicon', 'cutoff-in']
+      ])
+    }),
+    Object.freeze({
+      id: 'ambient-drift',
+      name: 'Ambient Undertone Drift',
+      why: 'Subharmonicon’s slow polyrhythmic clock gently steps DFAM while Mother-32’s slow triangle LFO splits through the MULT to sweep both filters in wide frequency lanes.',
+      performTip: 'Keep Subharmonicon VCA ATTACK long and gently nudge Mother-32 LFO RATE to shift the tide.',
+      coreCables: Object.freeze([
+        ['subharmonicon', 'seq-1-clock-out', 'dfam', 'advance-clock-in'],
+        ['mother32', 'lfo-triangle-out', 'mother32', 'mult-in'],
+        ['mother32', 'mult-1-out', 'subharmonicon', 'cutoff-in'],
+        ['mother32', 'mult-2-out', 'dfam', 'vcf-mod-in']
+      ]),
+      modPool: Object.freeze([
+        ['subharmonicon', 'vcf-eg-out', 'mother32', 'vcf-cutoff-in'],
+        ['dfam', 'vco-eg-out', 'subharmonicon', 'vco-2-pwm-in']
+      ])
+    })
+  ]);
+
+  const SELF_PATCH_POOLS = Object.freeze({
+    dfam: Object.freeze([
+      {
+        name: 'DFAM Velocity-Sculpted Percussion',
+        why: 'Velocity opens filter decay on accented hits while VCO EG bends pitch for snappy analog percussion.',
+        performTip: 'Turn DFAM VELOCITY knobs and VCF DECAY to morph ghost notes vs. heavy accents.',
+        cables: [['dfam', 'velocity-out', 'dfam', 'vcf-decay-in'], ['dfam', 'vco-eg-out', 'dfam', 'vco-2-cv-in']]
+      },
+      {
+        name: 'DFAM FM & Filter Bite',
+        why: 'Routing the VCF envelope into FM depth makes each drum hit ring brighter on the transient and settle cleanly.',
+        performTip: 'Ride 1→2 FM AMOUNT and CUTOFF to shift from wooden toms to metallic hits.',
+        cables: [['dfam', 'vcf-eg-out', 'dfam', 'fm-1-to-2-amount-in'], ['dfam', 'pitch-out', 'dfam', 'vcf-mod-in']]
+      },
+      {
+        name: 'DFAM Self-Triggered Noise Shimmer',
+        why: 'Velocity modulates noise level so soft steps stay tonal while accented hits splash with white noise.',
+        performTip: 'Switch VCF MODE to HP and sweep VCA DECAY for crisp shaker grooves.',
+        cables: [['dfam', 'velocity-out', 'dfam', 'noise-level-in'], ['dfam', 'vca-eg-out', 'dfam', 'vcf-mod-in']]
+      }
+    ]),
+    mother32: Object.freeze([
+      {
+        name: 'Mother-32 LFO Filter & PWM Motion',
+        why: 'Splits the LFO or routes triangle LFO into cutoff while the envelope animates pulse width.',
+        performTip: 'Sweep LFO RATE and RESONANCE to move from warm dub bass to squelchy acid.',
+        cables: [['mother32', 'lfo-triangle-out', 'mother32', 'vcf-cutoff-in'], ['mother32', 'eg-out', 'mother32', 'vco-mod-in']]
+      },
+      {
+        name: 'Mother-32 Dynamic Resonance Pluck',
+        why: 'Envelope drives resonance alongside cutoff so every note blooms with vocal harmonic bite.',
+        performTip: 'Adjust DECAY and CUTOFF together for expressive melodic phrasing.',
+        cables: [['mother32', 'eg-out', 'mother32', 'vcf-res-in'], ['mother32', 'lfo-square-out', 'mother32', 'mix-cv-in']]
+      },
+      {
+        name: 'Mother-32 Self-Patched Linear FM',
+        why: 'Feeds triangle LFO into VCO linear FM for subtle analog tape-warble or clangorous bell harmonics.',
+        performTip: 'Raise LFO RATE slowly from subtle vibrato into audio-rate FM grit.',
+        cables: [['mother32', 'lfo-triangle-out', 'mother32', 'vco-lin-fm-in'], ['mother32', 'kb-out', 'mother32', 'vcf-cutoff-in']]
+      }
+    ]),
+    subharmonicon: Object.freeze([
+      {
+        name: 'Subharmonicon Sequenced Cutoff & PWM',
+        why: 'Sequencer 1 steps sweep the filter cutoff while Sequencer 2 modulates oscillator pulse width.',
+        performTip: 'Turn RHYTHM 1–2 divisions to hear the timbre cycle shift against the chords.',
+        cables: [['subharmonicon', 'seq-1-out', 'subharmonicon', 'cutoff-in'], ['subharmonicon', 'vco-2-sub-1-out', 'subharmonicon', 'vco-1-pwm-in']]
+      },
+      {
+        name: 'Subharmonicon Cross-Rhythm Accent',
+        why: 'Sequencer 2’s steps nudge Rhythm 1’s division while VCF EG breathes through the ladder filter.',
+        performTip: 'Nudge SUB 1 / SUB 2 frequencies across consonant ÷2, ÷3, ÷4, ÷6 anchors.',
+        cables: [['subharmonicon', 'seq-2-out', 'subharmonicon', 'rhythm-1-in'], ['subharmonicon', 'vca-eg-out', 'subharmonicon', 'cutoff-in']]
+      },
+      {
+        name: 'Subharmonicon Undertone FM Texture',
+        why: 'Sub-oscillator 1 subtly modulates VCO 2 pitch for shimmering harmonic sidebands.',
+        performTip: 'Keep VCF ATTACK medium and adjust VCO 2 MIX to taste.',
+        cables: [['subharmonicon', 'vco-1-sub-1-out', 'subharmonicon', 'vco-2-in'], ['subharmonicon', 'seq-1-out', 'subharmonicon', 'vco-2-pwm-in']]
+      }
+    ])
+  });
+
+  const DFAM_GROOVE_CONTOURS = Object.freeze([
+    [0.95, 0.00, 0.00, 0.00, 0.90, 0.00, 0.42, 0.00],
+    [0.96, 0.25, 0.62, 0.22, 0.92, 0.28, 0.68, 0.34],
+    [0.92, 0.00, 0.78, 0.28, 0.00, 0.90, 0.40, 0.18],
+    [0.88, 0.45, 0.18, 0.86, 0.24, 0.50, 0.84, 0.22],
+    [0.95, 0.15, 0.42, 0.15, 0.86, 0.18, 0.72, 0.30]
+  ]);
+
+  const CONSONANT_SUB_DIVS = Object.freeze([1, 2, 3, 4, 6, 8]);
+  const SPICY_SUB_DIVS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 12]);
+  const POLYRHYTHM_PAIRS = Object.freeze([[3, 4], [3, 5], [4, 5], [4, 7], [3, 7], [5, 7], [2, 3], [4, 6]]);
+
+  function smartRandomCombos() {
+    return SMART_RANDOM_COMBOS.map(c => ({ id: c.id, name: c.name, why: c.why, performTip: c.performTip }));
+  }
+
+  function generateSmartRandomPatch(currentState, options = {}) {
+    const rng = typeof options.rng === 'function' ? options.rng : Math.random;
+    const pick = arr => arr[Math.floor(rng() * arr.length)];
+    const between = (min, max) => roundStep(min + rng() * (max - min));
+    const blend = (current, target, amount) => roundStep(clamp01(current) + (clamp01(target) - clamp01(current)) * amount);
+
+    const scope = ['dfam', 'mother32', 'subharmonicon'].includes(options.scope) ? options.scope : 'rack';
+    const mode = ['knobs', 'patches', 'both'].includes(options.mode) ? options.mode : 'both';
+    const intensity = ['subtle', 'musical', 'wild'].includes(options.intensity) ? options.intensity : 'musical';
+    const lockPitch = Boolean(options.lockPitch);
+    const lockRhythm = Boolean(options.lockRhythm);
+    const amount = intensity === 'subtle' ? 0.42 : (intensity === 'wild' ? 1.0 : 0.78);
+    const targetInstruments = scope === 'rack' ? ['dfam', 'mother32', 'subharmonicon'] : [scope];
+
+    let archetype;
+    let cables = null;
+
+    if (scope === 'rack') {
+      archetype = SMART_RANDOM_COMBOS.find(c => c.id === options.comboId) ?? pick(SMART_RANDOM_COMBOS);
+      if (mode === 'both' || mode === 'patches') {
+        const chosen = [...archetype.coreCables];
+        if (archetype.modPool.length && (intensity !== 'subtle' || rng() > 0.35)) {
+          const extra1 = pick(archetype.modPool);
+          if (!chosen.some(c => c[2] === extra1[2] && c[3] === extra1[3])) chosen.push(extra1);
+          if (intensity === 'wild' && archetype.modPool.length > 1) {
+            const extra2 = pick(archetype.modPool);
+            if (!chosen.some(c => c[2] === extra2[2] && c[3] === extra2[3])) chosen.push(extra2);
+          }
+        }
+        cables = chosen.map((c, idx) => ({
+          id: `rand-${idx + 1}`,
+          from: { instrumentId: c[0], jackId: c[1] },
+          to: { instrumentId: c[2], jackId: c[3] },
+          colorIndex: idx
+        }));
+      }
+    } else {
+      const selfPick = pick(SELF_PATCH_POOLS[scope]);
+      archetype = {
+        id: `self-${scope}`,
+        name: selfPick.name,
+        why: selfPick.why,
+        performTip: selfPick.performTip
+      };
+      if (mode === 'both' || mode === 'patches') {
+        const keepOther = (currentState?.patches ?? []).filter(
+          p => p.from.instrumentId !== scope || p.to.instrumentId !== scope
+        );
+        const count = intensity === 'subtle' ? 1 : selfPick.cables.length;
+        const added = selfPick.cables.slice(0, count).map((c, idx) => ({
+          id: `rand-${keepOther.length + idx + 1}`,
+          from: { instrumentId: c[0], jackId: c[1] },
+          to: { instrumentId: c[2], jackId: c[3] },
+          colorIndex: keepOther.length + idx
+        }));
+        cables = [...keepOther, ...added];
+      }
+    }
+
+    const parameterUpdates = { dfam: {}, mother32: {}, subharmonicon: {} };
+    if (mode === 'both' || mode === 'knobs') {
+      const setTarget = (inst, paramId, targetVal, direct = false) => {
+        const cur = currentState?.instruments?.[inst]?.parameters?.[paramId];
+        if (!Number.isFinite(cur)) return;
+        parameterUpdates[inst][paramId] = direct ? roundStep(targetVal) : blend(cur, targetVal, amount);
+      };
+
+      const isAmbient = archetype.id === 'ambient-drift';
+      const isIndustrial = archetype.id === 'industrial';
+      const isSerial = archetype.id === 'serial-melt';
+      const isBaroque = archetype.id === 'baroque-lead';
+      const maxRes = intensity === 'wild' ? 0.78 : (intensity === 'musical' ? 0.60 : 0.42);
+
+      // Spectral frequency-lane allocation so the three synths don't fight in the same band.
+      const lanes = [between(0.24, 0.40), between(0.42, 0.62), between(0.58, 0.80)];
+      const laneOrder = isIndustrial ? [1, 0, 2] : (isAmbient ? [2, 0, 1] : [0, 1, 2]);
+
+      if (targetInstruments.includes('dfam')) {
+        setTarget('dfam', 'vcf.cutoff', lanes[laneOrder[0]]);
+        setTarget('dfam', 'vcf.resonance', between(0.08, maxRes));
+        setTarget('dfam', 'vcf.vcf-mode', isAmbient && rng() > 0.45 ? 1 : (intensity === 'wild' && rng() > 0.7 ? 1 : 0), true);
+        setTarget('dfam', 'vcf.vcf-eg-amount', between(0.55, 0.88));
+        setTarget('dfam', 'vcf.vcf-decay', isAmbient ? between(0.45, 0.75) : between(0.20, 0.56));
+        setTarget('dfam', 'vca.vca-decay', isAmbient ? between(0.42, 0.72) : between(0.22, 0.58));
+        setTarget('dfam', 'vco.vco-decay', isIndustrial ? between(0.14, 0.34) : between(0.18, 0.48));
+        setTarget('dfam', 'vcf.noise-vcf-mod', between(0.32, 0.72));
+        setTarget('dfam', 'mixer.noise-ext-level', isSerial ? between(0.60, 0.82) : between(0.16, 0.56));
+        setTarget('dfam', 'mixer.vco-1-level', isSerial ? between(0.24, 0.48) : between(0.48, 0.78));
+        setTarget('dfam', 'mixer.vco-2-level', between(0.34, 0.72));
+        setTarget('dfam', 'vco.vco1-to-vco2-fm-amount', isIndustrial ? between(0.42, 0.78) : between(0.15, 0.52));
+        setTarget('dfam', 'vco.hard-sync', (isIndustrial || intensity === 'wild') && rng() > 0.5 ? 1 : 0, true);
+        if (!lockPitch) {
+          setTarget('dfam', 'vco.vco-1-frequency', between(0.34, 0.56));
+          setTarget('dfam', 'vco.vco-2-frequency', between(0.38, 0.66));
+          setTarget('dfam', 'vco.vco-1-eg-amount', between(0.46, 0.74));
+          setTarget('dfam', 'vco.vco-2-eg-amount', between(0.42, 0.72));
+          DFAM_PITCH_IDS.forEach(pid => setTarget('dfam', pid, between(0.34, 0.66)));
+        }
+        if (!lockRhythm) {
+          // Keep DFAM tempo safely inside Mother-32's 300 BPM follower ceiling.
+          setTarget('dfam', 'seq.tempo', isAmbient ? between(0.22, 0.36) : between(0.32, 0.46));
+          const contour = pick(DFAM_GROOVE_CONTOURS);
+          DFAM_VELOCITY_IDS.forEach((vid, i) => {
+            const jitter = contour[i] > 0.05 ? between(-0.08, 0.08) : 0;
+            setTarget('dfam', vid, clamp01(contour[i] + jitter), intensity !== 'subtle');
+          });
+        }
+      }
+
+      if (targetInstruments.includes('mother32')) {
+        setTarget('mother32', 'vcf.cutoff', lanes[laneOrder[1]]);
+        setTarget('mother32', 'vcf.resonance', between(0.12, maxRes));
+        setTarget('mother32', 'vcf.vcf-mode', 0, true);
+        setTarget('mother32', 'vcf.vcf-mod-amount', between(0.28, 0.72));
+        setTarget('mother32', 'vcf.vcf-mod-source', rng() > 0.45 ? 0 : 1, true);
+        setTarget('mother32', 'eg.attack', isAmbient ? between(0.18, 0.48) : between(0.0, 0.14));
+        setTarget('mother32', 'eg.decay', isAmbient ? between(0.55, 0.82) : between(0.28, 0.64));
+        setTarget('mother32', 'lfo.lfo-rate', isAmbient ? between(0.10, 0.28) : between(0.22, 0.56));
+        setTarget('mother32', 'vco.pulse-width', between(0.28, 0.72));
+        setTarget('mother32', 'vco.vco-wave', rng() > 0.5 ? 1 : 0, true);
+        setTarget('mother32', 'vco.vco-mod-amount', intensity === 'wild' ? between(0.25, 0.62) : between(0.04, 0.28));
+        // Critical audibility guardrail: only push MIX toward EXT when serial-patched.
+        setTarget('mother32', 'mixer.mix', isSerial ? between(0.56, 0.78) : between(0.10, 0.36), true);
+        if (!lockPitch) {
+          setTarget('mother32', 'kb.glide', isBaroque ? between(0.16, 0.44) : between(0.0, 0.22));
+        }
+        if (!lockRhythm) {
+          setTarget('mother32', 'seq.tempo-gate-length', isAmbient ? between(0.28, 0.44) : between(0.40, 0.62));
+        }
+      }
+
+      if (targetInstruments.includes('subharmonicon')) {
+        setTarget('subharmonicon', 'vcf.cutoff', lanes[laneOrder[2]]);
+        setTarget('subharmonicon', 'vcf.resonance', between(0.08, Math.min(0.56, maxRes)));
+        setTarget('subharmonicon', 'vcf.vcf-eg-amt', between(0.48, 0.80));
+        setTarget('subharmonicon', 'vcf.vcf-attack', isAmbient ? between(0.30, 0.62) : between(0.02, 0.28));
+        setTarget('subharmonicon', 'vcf.vcf-decay', isAmbient ? between(0.55, 0.84) : between(0.34, 0.68));
+        setTarget('subharmonicon', 'vca.vca-attack', isAmbient ? between(0.32, 0.64) : between(0.02, 0.26));
+        setTarget('subharmonicon', 'vca.vca-decay', isAmbient ? between(0.58, 0.86) : between(0.38, 0.72));
+        // Headroom guardrail across all 6 Subharmonicon sources into the ladder filter.
+        setTarget('subharmonicon', 'mixer.vco-1-level', between(0.42, 0.62));
+        setTarget('subharmonicon', 'mixer.sub-1-level-vco-1', between(0.32, 0.56));
+        setTarget('subharmonicon', 'mixer.sub-2-level-vco-1', between(0.20, 0.48));
+        setTarget('subharmonicon', 'mixer.vco-2-level', between(0.38, 0.60));
+        setTarget('subharmonicon', 'mixer.sub-1-level-vco-2', between(0.28, 0.54));
+        setTarget('subharmonicon', 'mixer.sub-2-level-vco-2', between(0.18, 0.46));
+        // Always ensure EG is ON so routed rhythms are immediately audible.
+        setTarget('subharmonicon', 'transport.eg', 0.5, true);
+        if (!lockPitch) {
+          const subPool = intensity === 'wild' ? SPICY_SUB_DIVS : CONSONANT_SUB_DIVS;
+          setTarget('subharmonicon', 'osc1.sub-1-freq-vco-1', subDivisorToNorm(pick(subPool)), true);
+          setTarget('subharmonicon', 'osc1.sub-2-freq-vco-1', subDivisorToNorm(pick(subPool)), true);
+          setTarget('subharmonicon', 'osc2.sub-1-freq-vco-2', subDivisorToNorm(pick(subPool)), true);
+          setTarget('subharmonicon', 'osc2.sub-2-freq-vco-2', subDivisorToNorm(pick(subPool)), true);
+          SUB_SEQ1_IDS.forEach(sid => setTarget('subharmonicon', sid, between(0.34, 0.68)));
+          SUB_SEQ2_IDS.forEach(sid => setTarget('subharmonicon', sid, between(0.34, 0.68)));
+        }
+        if (!lockRhythm) {
+          const [d1, d2] = pick(POLYRHYTHM_PAIRS);
+          setTarget('subharmonicon', 'rhythm.generator[0]', rhythmDivisorToNorm(d1), true);
+          setTarget('subharmonicon', 'rhythm.generator[1]', rhythmDivisorToNorm(d2), true);
+          setTarget('subharmonicon', 'rhythm.generator[0].assign.seq1', 1, true);
+          setTarget('subharmonicon', 'rhythm.generator[0].assign.seq2', 0, true);
+          setTarget('subharmonicon', 'rhythm.generator[1].assign.seq1', 0, true);
+          setTarget('subharmonicon', 'rhythm.generator[1].assign.seq2', 1, true);
+          const extraR3 = intensity === 'wild' && rng() > 0.45 ? 1 : 0;
+          setTarget('subharmonicon', 'rhythm.generator[2].assign.seq1', extraR3, true);
+          setTarget('subharmonicon', 'rhythm.generator[2].assign.seq2', 0, true);
+          setTarget('subharmonicon', 'rhythm.generator[3].assign.seq1', 0, true);
+          setTarget('subharmonicon', 'rhythm.generator[3].assign.seq2', 0, true);
+          if (extraR3) setTarget('subharmonicon', 'rhythm.generator[2]', rhythmDivisorToNorm(pick([2, 3, 5, 6, 8])), true);
+          setTarget('subharmonicon', 'rhythm.tempo', isAmbient ? between(0.28, 0.44) : between(0.42, 0.60));
+        }
+      }
+    }
+
+    return {
+      archetype,
+      mode,
+      scope,
+      intensity,
+      cables,
+      parameterUpdates
+    };
+  }
+
   return Object.freeze({
     DFAM_PITCH_IDS,
     DFAM_VELOCITY_IDS,
@@ -498,6 +864,8 @@
     midiNoteToMother32PadId,
     midiSubharmonicDivisor,
     midiClockBpm,
-    mapMidiMessage
+    mapMidiMessage,
+    smartRandomCombos,
+    generateSmartRandomPatch
   });
 }));

@@ -177,6 +177,18 @@
   const copyShareLinkBtn = document.querySelector('#copyShareLinkBtn');
   const roleColorsBtn = document.querySelector('#roleColorsBtn');
   const midiLearnBtn = document.querySelector('#midiLearnBtn');
+  const randomComboSelect = document.querySelector('#randomComboSelect');
+  const randomScopeSelect = document.querySelector('#randomScopeSelect');
+  const randomModeSelect = document.querySelector('#randomModeSelect');
+  const randomIntensitySelect = document.querySelector('#randomIntensitySelect');
+  const randomLockPitch = document.querySelector('#randomLockPitch');
+  const randomLockRhythm = document.querySelector('#randomLockRhythm');
+  const randomRollBtn = document.querySelector('#randomRollBtn');
+  const randomTraceBtn = document.querySelector('#randomTraceBtn');
+  const randomResult = document.querySelector('#randomResult');
+  const randomResultTitle = document.querySelector('#randomResultTitle');
+  const randomResultWhy = document.querySelector('#randomResultWhy');
+  const randomResultTip = document.querySelector('#randomResultTip');
   const knobPopover = document.createElement('div');
   knobPopover.id = 'knobValuePopover';
   knobPopover.className = 'knob-popover';
@@ -4299,7 +4311,6 @@
     syncHistoryControls();
     syncExperimentViewToProject();
     markVariationOfferStale();
-    autoFocusAnalysisForParameter(targetId);
     syncGuidedControls({ commit: true });
     const verb = direction === 'undo' ? 'Undid' : 'Redid';
     setStatus(`${verb} ${step.entry.label}.`, 'success');
@@ -6761,7 +6772,7 @@
   performMutes?.addEventListener('click', handleStemPillClick);
   syncResetBtn?.addEventListener('click', resetActiveSequencers);
 
-  const playAccordions = ['#intentCard > details', '#recipeCard > details']
+  const playAccordions = ['#intentCard > details', '#randomizerCard > details', '#recipeCard > details']
     .map(selector => document.querySelector(selector))
     .filter(Boolean);
   for (const details of playAccordions) {
@@ -7725,6 +7736,102 @@
       kind: 'error',
       text: `Unhandled rejection: ${shortUiText(event.reason?.message || event.reason)}`
     });
+  });
+
+  function populateSmartRandomCombos() {
+    if (!randomComboSelect || typeof rackToolsApi.smartRandomCombos !== 'function') return;
+    const combos = rackToolsApi.smartRandomCombos();
+    randomComboSelect.replaceChildren(
+      (() => {
+        const opt = document.createElement('option');
+        opt.value = 'any';
+        opt.textContent = 'Surprise combo (any)';
+        return opt;
+      })(),
+      ...combos.map(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.name;
+        return opt;
+      })
+    );
+  }
+
+  function syncRandomizerScopeUi() {
+    if (!randomComboSelect || !randomScopeSelect) return;
+    const isRack = randomScopeSelect.value === 'rack';
+    randomComboSelect.disabled = !isRack;
+    randomComboSelect.title = isRack
+      ? 'Pick a 3-synth combo or let the rack pick one'
+      : 'Single-synth scope rolls curated self-patches for that instrument';
+  }
+
+  function applySmartRandomRoll() {
+    if (activeKnobDrag) {
+      setStatus('Release the knob before rolling a smart patch.', 'warning');
+      return;
+    }
+    if (typeof rackToolsApi.generateSmartRandomPatch !== 'function') return;
+    const before = stateForSave();
+    const roll = rackToolsApi.generateSmartRandomPatch(before, {
+      comboId: randomComboSelect?.value === 'any' ? null : randomComboSelect?.value,
+      scope: randomScopeSelect?.value ?? 'rack',
+      mode: randomModeSelect?.value ?? 'both',
+      intensity: randomIntensitySelect?.value ?? 'musical',
+      lockPitch: Boolean(randomLockPitch?.checked),
+      lockRhythm: Boolean(randomLockRhythm?.checked)
+    });
+    const next = clone(before);
+    let knobCount = 0;
+    for (const [instId, updates] of Object.entries(roll.parameterUpdates ?? {})) {
+      for (const [paramId, val] of Object.entries(updates)) {
+        if (Object.hasOwn(next.instruments[instId].parameters, paramId)) {
+          next.instruments[instId].parameters[paramId] = val;
+          knobCount += 1;
+        }
+      }
+    }
+    if (Array.isArray(roll.cables)) {
+      next.patches = roll.cables;
+    }
+    let validated;
+    try {
+      validated = normalizeImportedState(next);
+    } catch (error) {
+      setStatus(`Smart randomizer error: ${error.message}`, 'error');
+      return;
+    }
+    const label = `Smart randomizer: ${roll.archetype.name}`;
+    editHistory = historyApi.record(editHistory, {
+      kind: 'project', label, before, after: validated.state, at: performance.now()
+    });
+    const cableCount = validated.state.patches.length;
+    applyState(
+      validated.state,
+      `Rolled "${roll.archetype.name}" (${knobCount} knob${knobCount === 1 ? '' : 's'}, ${cableCount} cable${cableCount === 1 ? '' : 's'}). Undo reverts in one step.`,
+      { clearHistory: false }
+    );
+    syncHistoryControls();
+    renderSessionRecap();
+    if (randomResult && randomResultTitle && randomResultWhy && randomResultTip) {
+      randomResultTitle.textContent = `${roll.archetype.name} · ${cableCount} cable${cableCount === 1 ? '' : 's'} · ${roll.intensity}`;
+      randomResultWhy.textContent = roll.archetype.why;
+      randomResultTip.textContent = `Perform tip: ${roll.archetype.performTip}`;
+      randomResult.hidden = false;
+    }
+    if (randomTraceBtn) randomTraceBtn.hidden = cableCount === 0;
+    if (audioRecorder.recording) {
+      audioRecorder.noteActivity({ kind: 'randomizer', text: `${label} (${roll.mode}, ${roll.intensity})` });
+    }
+  }
+
+  populateSmartRandomCombos();
+  syncRandomizerScopeUi();
+  randomScopeSelect?.addEventListener('change', syncRandomizerScopeUi);
+  randomRollBtn?.addEventListener('click', applySmartRandomRoll);
+  randomTraceBtn?.addEventListener('click', () => {
+    setTraceMode(true);
+    scheduleCableDraw();
   });
 
   exportPatchSheetBtn?.addEventListener('click', exportPatchSheet);

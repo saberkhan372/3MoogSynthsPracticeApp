@@ -2419,6 +2419,64 @@
       line-height: 1.4;
       color: var(--ink);
     }
+    .randomizer-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .4rem;
+      margin: .35rem 0;
+    }
+    .randomizer-grid label {
+      display: grid;
+      gap: .16rem;
+      font-size: .68rem;
+      color: var(--muted);
+    }
+    .randomizer-grid select {
+      min-width: 0;
+      width: 100%;
+      padding: .24rem .34rem;
+      font-size: .72rem;
+      color: var(--ink);
+      background: #1d1c18;
+      border: 1px solid #4e4a3f;
+      border-radius: .3rem;
+    }
+    .randomizer-locks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .6rem;
+      margin: .25rem 0 .45rem;
+      font-size: .7rem;
+      color: var(--muted);
+    }
+    .randomizer-locks label { display: inline-flex; align-items: center; gap: .28rem; cursor: pointer; }
+    .randomizer-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+    .randomizer-roll-btn {
+      flex: 1 1 auto;
+      padding: .38rem .65rem;
+      font-size: .75rem;
+      font-weight: 700;
+      color: #171713;
+      background: var(--amber);
+      border-color: var(--amber);
+    }
+    .randomizer-roll-btn:hover { background: var(--amber-hi); border-color: var(--amber-hi); }
+    .randomizer-result {
+      margin-top: .5rem;
+      padding: .48rem .58rem;
+      background: #1a1916;
+      border: 1px solid #3f3c33;
+      border-left: 2px solid var(--amber);
+      border-radius: .34rem;
+      font-size: .71rem;
+      line-height: 1.42;
+      display: grid;
+      gap: .28rem;
+    }
+    .randomizer-result[hidden] { display: none; }
+    .randomizer-result__title { margin: 0; font-weight: 700; color: var(--amber-hi); }
+    .randomizer-result__why { margin: 0; color: var(--ink); }
+    .randomizer-result__tip { margin: 0; color: var(--cue-hi); font-size: .68rem; }
     .audio-recorder__export-bundle { color: #171713 !important; background: var(--amber) !important; border-color: var(--amber) !important; font-weight: 700; }
     .audio-recorder__individual { margin-top: .3rem; }
     .audio-recorder__individual summary { color: var(--muted); font-size: .69rem; cursor: pointer; }
@@ -2832,6 +2890,56 @@
             </div>
             <div id="intentAudioNote" class="intent-audio-note" hidden></div>
             <ol id="intentProposals" class="intent-proposals"></ol>
+          </div>
+        </details>
+      </section>
+      <section id="randomizerCard" class="card card--randomizer" data-inspector-pane="play" aria-label="Smart randomizer">
+        <details class="card__disclosure">
+          <summary class="card__summary"><h2>Smart randomizer</h2></summary>
+          <div class="card__disclosure-body">
+            <p class="fine-print">Curated knob &amp; patch combos with safe headroom, separated filter lanes, and musical clock/modulation routes. Every roll is one Undo step and leaves output volumes and transports untouched.</p>
+            <div class="randomizer-grid">
+              <label for="randomComboSelect">Combo archetype
+                <select id="randomComboSelect">
+                  <option value="any">Surprise combo (any)</option>
+                </select>
+              </label>
+              <label for="randomScopeSelect">Scope
+                <select id="randomScopeSelect">
+                  <option value="rack">Whole rack</option>
+                  <option value="dfam">DFAM</option>
+                  <option value="mother32">Mother-32</option>
+                  <option value="subharmonicon">Subharmonicon</option>
+                </select>
+              </label>
+              <label for="randomModeSelect">Randomize
+                <select id="randomModeSelect">
+                  <option value="both">Knobs + Patches</option>
+                  <option value="knobs">Knobs only</option>
+                  <option value="patches">Patches only</option>
+                </select>
+              </label>
+              <label for="randomIntensitySelect">Intensity
+                <select id="randomIntensitySelect">
+                  <option value="subtle">Subtle</option>
+                  <option value="musical" selected>Musical</option>
+                  <option value="wild">Wild</option>
+                </select>
+              </label>
+            </div>
+            <div class="randomizer-locks">
+              <label><input id="randomLockPitch" type="checkbox"> Keep pitch</label>
+              <label><input id="randomLockRhythm" type="checkbox"> Keep rhythm</label>
+            </div>
+            <div class="randomizer-actions">
+              <button id="randomRollBtn" class="randomizer-roll-btn" type="button">Roll smart patch</button>
+              <button id="randomTraceBtn" type="button" hidden>Trace cables</button>
+            </div>
+            <div id="randomResult" class="randomizer-result" aria-live="polite" hidden>
+              <p id="randomResultTitle" class="randomizer-result__title"></p>
+              <p id="randomResultWhy" class="randomizer-result__why"></p>
+              <p id="randomResultTip" class="randomizer-result__tip"></p>
+            </div>
           </div>
         </details>
       </section>
