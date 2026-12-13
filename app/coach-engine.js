@@ -513,7 +513,101 @@
             trace: [`LFO RATE is about ${hz} Hz`, `The LFO modulates the ${destinations.join(' and ')}`]
           };
         }
-      }
+      },
+      {
+        id: 'dfam-vco2-mod-muted',
+        instrumentId: 'dfam',
+        triggers: ['vco.vco1-to-vco2-fm-amount', 'vco.hard-sync', 'vco.vco-2-eg-amount'],
+        check: facts => {
+          if (!isZero(facts.value('dfam', 'mixer.vco-2-level')) ||
+            facts.patchedFrom('dfam', 'vco-2-out')) return null;
+          return {
+            priority: 72,
+            title: 'VCO 2 is turned down in the mixer',
+            body: '1>2 FM, HARD SYNC, and VCO 2 EG all shape VCO 2, but VCO 2 LEVEL is at zero so you cannot hear VCO 2 in the mix. Raise VCO 2 LEVEL to hear the change.',
+            rationale: 'Modulating or syncing VCO 2 only changes the sound when VCO 2 reaches the mixer or its direct output.',
+            targets: [control('dfam', 'mixer.vco-2-level')],
+            trace: ['DFAM VCO 2 LEVEL is at zero', 'VCO 2 out is not patched']
+          };
+        }
+      },
+      {
+        id: 'dfam-vco1-eg-muted',
+        instrumentId: 'dfam',
+        triggers: ['vco.vco-1-eg-amount'],
+        check: facts => {
+          const vco1Muted = isZero(facts.value('dfam', 'mixer.vco-1-level')) && !facts.patchedFrom('dfam', 'vco-1-out');
+          if (!vco1Muted) return null;
+          const vco2Audible = !isZero(facts.value('dfam', 'mixer.vco-2-level')) || facts.patchedFrom('dfam', 'vco-2-out');
+          const drivesVco2 = !isZero(facts.value('dfam', 'vco.vco1-to-vco2-fm-amount')) ||
+            (facts.value('dfam', 'vco.hard-sync') ?? 0) >= 0.5;
+          if (vco2Audible && drivesVco2) return null;
+          return {
+            priority: 72,
+            title: 'VCO 1 is turned down in the mixer',
+            body: 'VCO 1 LEVEL is at zero and VCO 1 is not modulating an audible VCO 2, so VCO 1 EG AMOUNT changes nothing you can hear. Raise VCO 1 LEVEL to hear its pitch sweep.',
+            rationale: 'A pitch envelope only changes the sound when its oscillator is heard or modulates another audible oscillator.',
+            targets: [control('dfam', 'mixer.vco-1-level')],
+            trace: ['DFAM VCO 1 LEVEL is at zero', 'VCO 1 out is not patched']
+          };
+        }
+      },
+      {
+        id: 'dfam-vcf-decay-neutral-eg',
+        instrumentId: 'dfam',
+        triggers: ['vcf.vcf-decay'],
+        check: facts => {
+          const egAmt = facts.value('dfam', 'vcf.vcf-eg-amount');
+          if (egAmt === null || Math.abs(egAmt - 0.5) > 0.03 || facts.patchedFrom('dfam', 'vcf-eg-out')) return null;
+          return {
+            priority: 72,
+            title: 'VCF EG AMOUNT is near center (zero)',
+            body: 'VCF DECAY sets the length of the filter envelope, but VCF EG AMOUNT is centered at zero so the envelope is not moving CUTOFF. Turn VCF EG AMOUNT above or below center to hear VCF DECAY.',
+            rationale: 'A bipolar envelope depth knob at center sends no modulation to the filter.',
+            targets: [control('dfam', 'vcf.vcf-eg-amount')],
+            trace: ['DFAM VCF EG AMOUNT is near center', 'VCF EG out is not patched']
+          };
+        }
+      },
+      {
+        id: 'subharmonicon-vcf-decay-neutral-eg',
+        instrumentId: 'subharmonicon',
+        triggers: ['vcf.vcf-attack', 'vcf.vcf-decay'],
+        check: facts => {
+          const egAmt = facts.value('subharmonicon', 'vcf.vcf-eg-amt');
+          if (egAmt === null || Math.abs(egAmt - 0.5) > 0.03 || facts.patchedFrom('subharmonicon', 'vcf-eg-out')) return null;
+          return {
+            priority: 72,
+            title: 'VCF EG AMT is near center (zero)',
+            body: 'VCF ATTACK and DECAY shape the filter envelope, but VCF EG AMT is centered at zero so the envelope is not moving CUTOFF. Turn VCF EG AMT above or below center to hear the filter sweep.',
+            rationale: 'A bipolar filter envelope depth knob at center sends no modulation to the filter.',
+            targets: [control('subharmonicon', 'vcf.vcf-eg-amt')],
+            trace: ['Subharmonicon VCF EG AMT is near center', 'VCF EG out is not patched']
+          };
+        }
+      },
+      ...[
+        { id: 'vco1-sub1', freq: 'osc1.sub-1-freq-vco-1', level: 'mixer.sub-1-level-vco-1', jack: 'vco-1-sub-1-out', label: 'VCO 1 SUB 1' },
+        { id: 'vco1-sub2', freq: 'osc1.sub-2-freq-vco-1', level: 'mixer.sub-2-level-vco-1', jack: 'vco-1-sub-2-out', label: 'VCO 1 SUB 2' },
+        { id: 'vco2-sub1', freq: 'osc2.sub-1-freq-vco-2', level: 'mixer.sub-1-level-vco-2', jack: 'vco-2-sub-1-out', label: 'VCO 2 SUB 1' },
+        { id: 'vco2-sub2', freq: 'osc2.sub-2-freq-vco-2', level: 'mixer.sub-2-level-vco-2', jack: 'vco-2-sub-2-out', label: 'VCO 2 SUB 2' }
+      ].map(sub => ({
+        id: `subharmonicon-${sub.id}-muted`,
+        instrumentId: 'subharmonicon',
+        triggers: [sub.freq],
+        check: facts => {
+          if (!isZero(facts.value('subharmonicon', sub.level)) ||
+            facts.patchedFrom('subharmonicon', sub.jack)) return null;
+          return {
+            priority: 72,
+            title: `${sub.label} is turned down in the mixer`,
+            body: `${sub.label} LEVEL is at zero, so changing its subharmonic division will not be heard in the mix. Raise ${sub.label} LEVEL to hear the interval.`,
+            rationale: 'Each subharmonic oscillator has its own mixer level knob.',
+            targets: [control('subharmonicon', sub.level)],
+            trace: [`Subharmonicon ${sub.label} LEVEL is at zero`, `${sub.jack} is not patched`]
+          };
+        }
+      }))
     ];
 
     function settingHolds(ruleId, facts) {
@@ -1008,28 +1102,48 @@
       }));
     }
 
-    // Every cable the coach would currently recommend, with the reason, in priority order.
+    // Every cable the coach would currently recommend, with the reason and provenance, in priority order.
     function suggestedCables(model, facts) {
       const list = [];
-      const add = (cable, reason) => {
-        if (!facts.hasCable(cable) && !list.some(entry => sameCable(entry.cable, cable))) list.push({ cable, reason });
+      const add = (cable, reason, meta = {}) => {
+        if (!facts.hasCable(cable) && !list.some(entry => sameCable(entry.cable, cable))) {
+          list.push({ cable, reason, ...meta });
+        }
       };
       const active = recipeById.get(model.activeRecipeId);
       if (active) {
-        for (const step of recipeCableSteps(active)) add(step.cable, `Step ${active.steps.indexOf(step) + 1} of ${active.title}.`);
+        for (const step of recipeCableSteps(active)) {
+          add(step.cable, `Step ${active.steps.indexOf(step) + 1} of ${active.title}.`, {
+            body: step.text, evidence: step.evidence ?? null, confidence: step.confidence ?? active.confidence
+          });
+        }
       }
       for (const recipe of completePathways(facts)) {
-        for (const item of buildOnItems(recipe)) (item.cables ?? []).forEach(cable => add(cable, `Builds on ${recipe.title}: ${item.title}.`));
+        for (const item of buildOnItems(recipe)) {
+          (item.cables ?? []).forEach(cable => add(cable, `Builds on ${recipe.title}: ${item.title}.`, {
+            body: item.text, evidence: item.evidence ?? null, confidence: item.confidence ?? 'general-synthesis'
+          }));
+        }
       }
       for (const idea of ideas) {
-        if (!model.completedIdeaIds.includes(idea.id)) idea.cables.forEach(cable => add(cable, `Moog technique: ${idea.title}.`));
+        if (!model.completedIdeaIds.includes(idea.id)) {
+          idea.cables.forEach(cable => add(cable, `Moog technique: ${idea.title}.`, { idea }));
+        }
       }
       for (const recipe of recipes) {
-        for (const step of recipeCableSteps(recipe)) add(step.cable, `Part of Patch all three: ${recipe.title}.`);
+        for (const step of recipeCableSteps(recipe)) {
+          add(step.cable, `Part of Patch all three: ${recipe.title}.`, {
+            body: step.text, evidence: step.evidence ?? null, confidence: step.confidence ?? recipe.confidence
+          });
+        }
       }
       for (const concept of concepts) {
         for (const rungs of Object.values(concept.ladder ?? {})) {
-          if (rungs.automate) add(rungs.automate, `Automates ${concept.title.toLowerCase()}.`);
+          if (rungs.automate) {
+            add(rungs.automate, `Automates ${concept.title.toLowerCase()}.`, {
+              body: rungs.automate.text, concept
+            });
+          }
         }
       }
       return list;
@@ -1074,13 +1188,16 @@
         const toInfo = jackNames[endpointKey(cable.to)] ?? {};
         const reasons = [];
         let grade;
+        let suggestionRank = Infinity;
         if (facts.hasCable(cable)) {
           grade = 'connected';
           reasons.push('Already connected.');
         } else {
           const fit = signalFit(fromInfo.signal, toInfo.signal);
           const occupant = conflictFor(cable, facts);
-          const suggestion = suggestions.find(entry => sameCable(entry.cable, cable));
+          const suggestionIndex = suggestions.findIndex(entry => sameCable(entry.cable, cable));
+          const suggestion = suggestionIndex >= 0 ? suggestions[suggestionIndex] : null;
+          if (suggestion) suggestionRank = suggestionIndex;
           grade = fit.grade === 'unusable' ? 'unusable' : occupant ? 'occupied' : suggestion ? 'suggested' : fit.grade;
           if (suggestion && grade !== 'unusable') reasons.push(suggestion.reason);
           if (occupant) {
@@ -1093,12 +1210,20 @@
           const replaced = toInfo.breaksNormalLabel ?? toInfo.replacesLabel ?? toInfo.normalledFromLabel ??
             (replacedId ? String(replacedId).replaceAll('-', ' ') : null);
           if (replaced && grade !== 'unusable') reasons.push(`Replaces the internal ${replaced}.`);
+          if (grade !== 'unusable' && facts.hasParameters) {
+            const blockingOpenEnd = openEnds.find(rule =>
+              sameEndpoint(rule.jack, cable.to) && openEndControlBlocked(rule, facts)
+            );
+            if (blockingOpenEnd) reasons.push(`Needs setup: ${blockingOpenEnd.text}`);
+          }
           if (!selectingOutput) {
             const feeds = facts.patches.filter(patch => sameEndpoint(patch.from, endpoint));
             if (feeds.length) reasons.push(`Already feeds ${feeds.map(patch => endpointLabel(patch.to)).join(', ')}; one output can feed several inputs.`);
           }
         }
-        graded.push(Object.freeze({ endpoint, grade, summary: reasons[0], reasons: Object.freeze(reasons) }));
+        graded.push(Object.freeze({
+          endpoint, grade, suggestionRank, summary: reasons[0], reasons: Object.freeze(reasons)
+        }));
       }
       return graded;
     }
@@ -1146,7 +1271,8 @@
     function recipeProgress(model, rackState = {}) {
       const recipe = recipeById.get(model.activeRecipeId);
       if (!recipe) return null;
-      const status = recipeStatus(recipe, deriveRackFacts(rackState));
+      const facts = deriveRackFacts(rackState);
+      const status = recipeStatus(recipe, facts);
       return Object.freeze({
         id: recipe.id,
         title: recipe.title,
@@ -1159,7 +1285,9 @@
           panel: step.panel,
           text: step.text,
           done: status.done[index],
-          current: index === status.nextIndex
+          current: index === status.nextIndex,
+          needsAudio: step.kind === 'transport' && facts.audio !== 'running',
+          targets: Object.freeze(recipeStepTargets(step))
         })))
       });
     }
@@ -1244,13 +1372,17 @@
       })];
     }
 
-    function openEndHolds(rule, facts) {
-      if (!facts.hasParameters || !facts.patchedInto(rule.jack.instrumentId, rule.jack.jackId)) return false;
+    function openEndControlBlocked(rule, facts) {
+      if (!facts.hasParameters) return false;
       const value = facts.value(rule.control.instrumentId, rule.control.targetId);
       if (value === null) return false;
       if ('atMost' in rule.when) return value <= rule.when.atMost;
       if ('atLeast' in rule.when) return value >= rule.when.atLeast;
       return Math.abs(value - rule.when.notNear) > 0.1;
+    }
+
+    function openEndHolds(rule, facts) {
+      return facts.patchedInto(rule.jack.instrumentId, rule.jack.jackId) && openEndControlBlocked(rule, facts);
     }
 
     function conditionHolds(condition, facts) {
@@ -1496,45 +1628,55 @@
       return candidates;
     }
 
-    function destinationCandidates(action, endpoint, model, priority, proactive, facts) {
+    function partnerCandidates(action, endpoint, model, priority, proactive, facts) {
+      const info = jackNames[endpointKey(endpoint)];
+      const selectingOutput = info?.dir !== 'in';
+      if (!selectingOutput && facts?.occupantsOf(endpoint.instrumentId, endpoint.jackId).length) {
+        return [];
+      }
+      const suggestions = suggestedCables(model, facts);
       const seen = new Set();
-      const destinations = [];
-      for (const idea of ideas) {
-        for (const cable of idea.cables) {
-          if (sameEndpoint(cable.from, endpoint) && !seen.has(endpointKey(cable.to))) {
-            seen.add(endpointKey(cable.to));
-            destinations.push({ to: cable.to, why: `used by ${idea.title}`, idea });
-          }
-        }
+      const partners = [];
+      for (const entry of suggestions) {
+        const matches = selectingOutput
+          ? sameEndpoint(entry.cable.from, endpoint)
+          : sameEndpoint(entry.cable.to, endpoint);
+        if (!matches) continue;
+        const partner = selectingOutput ? entry.cable.to : entry.cable.from;
+        if (seen.has(endpointKey(partner))) continue;
+        if (selectingOutput && facts?.occupantsOf(partner.instrumentId, partner.jackId).length) continue;
+        seen.add(endpointKey(partner));
+        partners.push(entry);
+        if (partners.length >= 3) break;
       }
-      for (const concept of concepts) {
-        for (const rungs of Object.values(concept.ladder ?? {})) {
-          const automate = rungs.automate;
-          if (automate && sameEndpoint(automate.from, endpoint) && !seen.has(endpointKey(automate.to))) {
-            seen.add(endpointKey(automate.to));
-            destinations.push({ to: automate.to, why: automate.text, concept });
-          }
-        }
-      }
-      return destinations.filter(destination => !facts?.occupantsOf(destination.to.instrumentId, destination.to.jackId).length)
-        .slice(0, 3).map(destination => genericCue(action, {
-        id: `destination:${endpointKey(endpoint)}>${endpointKey(destination.to)}`,
-        kind: 'suggestion',
-        priority,
-        title: `${jackName(endpoint)} → ${jackName(destination.to)}`,
-        body: destination.idea
-          ? `Try ${jackName(endpoint)} into ${instrumentName(destination.to.instrumentId)} ${jackName(destination.to)}; it is ${destination.why}.`
-          : destination.why,
-        ...(destination.idea ? withEvidence(destination.idea) : { confidence: destination.concept?.confidence }),
-        targets: [targetForEndpoint(endpoint), targetForEndpoint(destination.to)],
-        panelMessage: `${jackName(endpoint)} → ${jackName(destination.to)}`,
-        proactive,
-        alternateOnly: !proactive,
-        focus: { instrumentId: destination.to.instrumentId },
-        trace: [proactive
-          ? 'You connected and removed cables from this output more than once'
-          : `${jackName(endpoint)} is selected`]
-      }));
+      return partners.map(entry => {
+        const { from, to } = entry.cable;
+        const body = entry.idea
+          ? `Try ${endpointLabel(from)} into ${endpointLabel(to)}; it is used by ${entry.idea.title}.`
+          : entry.body || `${entry.reason} Connect ${endpointLabel(from)} → ${endpointLabel(to)}.`;
+        const provenance = entry.idea
+          ? withEvidence(entry.idea)
+          : {
+            confidence: entry.confidence ?? entry.concept?.confidence ?? null,
+            evidence: entry.evidence ?? null
+          };
+        return genericCue(action, {
+          id: `partner:${endpointKey(from)}>${endpointKey(to)}`,
+          kind: 'suggestion',
+          priority,
+          title: `${jackName(from)} → ${jackName(to)}`,
+          body,
+          ...provenance,
+          targets: [targetForEndpoint(from), targetForEndpoint(to)],
+          panelMessage: `${jackName(from)} → ${jackName(to)}`,
+          proactive,
+          alternateOnly: !proactive,
+          focus: { instrumentId: selectingOutput ? to.instrumentId : from.instrumentId },
+          trace: [proactive
+            ? 'You connected and removed cables from this output more than once'
+            : `${jackName(endpoint)} is selected`]
+        });
+      });
     }
 
     function proactiveCandidates(action, model, lens, facts) {
@@ -1821,19 +1963,35 @@
           return result(Object.freeze(response), markShown({ ...next, activeCue: null }, response));
         } else if (action.verdict === 'explain') {
           const target = cue.targets?.find(candidate => candidate.kind === 'control') ?? cue.targets?.[0];
+          const instrumentId = target?.instrumentId ?? cue.focus?.instrumentId ?? null;
           const targetName = target?.kind === 'control'
             ? controlName(target.instrumentId, target.targetId)
-            : 'the highlighted part of the patch';
+            : target?.kind === 'jack'
+              ? jackName({ instrumentId: target.instrumentId, jackId: target.targetId })
+              : 'the highlighted part of the patch';
+          const concept = conceptId ? conceptById.get(conceptId) : null;
+          const rungs = concept && instrumentId ? concept.ladder?.[instrumentId] : null;
+          const parts = [];
+          if (concept?.intro?.listenFor) {
+            parts.push(`Focus on one ear cue: listen for ${concept.intro.listenFor}`);
+          }
+          if (rungs?.contrast?.text) {
+            parts.push(`To hear it more clearly, ${rungs.contrast.text.charAt(0).toLowerCase()}${rungs.contrast.text.slice(1)}`);
+          }
+          parts.push(`Treat ${targetName} as a before-and-after comparison: listen near the starting position, make one clear move, then return it.`);
           const response = genericCue(action, {
             id: `feedback:explain:${cue.id}`,
             kind: 'instruction',
             priority: 60,
             title: `${cue.title}, another way`,
-            body: `Treat ${targetName} as a before-and-after comparison. Listen once with it near the starting position, make one clear move, then return it. Name only the change you can hear; there is no required answer.`,
-            rationale: cue.rationale || 'A single controlled comparison is easier to hear than several simultaneous changes.',
+            body: parts.join(' '),
+            rationale: cue.rationale || concept?.intro?.text || 'A single controlled comparison is easier to hear than several simultaneous changes.',
+            evidence: cue.evidence ?? null,
+            confidence: cue.confidence ?? concept?.confidence ?? null,
             targets: target ? [target] : [],
             panelMessage: `Compare ${targetName}`,
-            focus: target?.instrumentId ? { instrumentId: target.instrumentId } : null,
+            concept: conceptId ?? null,
+            focus: instrumentId ? { instrumentId } : null,
             trace: ['You asked for another explanation of the current cue']
           });
           return result(Object.freeze(response), markShown({ ...next, activeCue: null }, response));
@@ -1962,7 +2120,7 @@
         }));
         candidates.push(...pathwayBreakCandidates(action, rackState, facts));
         if (lens.churn && action.patch?.from) {
-          candidates.push(...destinationCandidates(action, action.patch.from, model, 55, true, facts).slice(0, 1)
+          candidates.push(...partnerCandidates(action, action.patch.from, model, 55, true, facts).slice(0, 1)
             .map(cue => ({ ...cue, title: `Where could ${jackName(action.patch.from)} go?` })));
         }
         candidates.push(...proactiveCandidates(action, model, lens, facts));
@@ -1975,7 +2133,7 @@
           targets: [targetForEndpoint(action.endpoint)],
           panelMessage: `${action.targetName} selected`
         }));
-        candidates.push(...destinationCandidates(action, action.endpoint, model, 40, false, facts));
+        candidates.push(...partnerCandidates(action, action.endpoint, model, 40, false, facts));
       }
       if (action.type === 'input-selected') {
         const occupants = facts.occupantsOf(action.endpoint.instrumentId, action.endpoint.jackId);
@@ -1990,6 +2148,7 @@
           targets: [targetForEndpoint(action.endpoint)],
           panelMessage: `${action.targetName} selected`
         }));
+        candidates.push(...partnerCandidates(action, action.endpoint, model, 40, false, facts));
       }
       if (action.type === 'input-without-output') {
         candidates.push(genericCue(action, {
@@ -2054,9 +2213,13 @@
         if (report) candidates.push(...diagnosisCandidates(action, facts, action.instrumentId));
       }
       if (action.type === 'audio') {
+        const allBlocked = action.state === 'running' && facts.hasParameters &&
+          ['dfam', 'mother32', 'subharmonicon'].every(id => Boolean(audibleBlocker(facts, id, action)));
         candidates.push(genericCue(action, {
-          title: 'Audio engine',
-          body: action.message,
+          title: allBlocked ? 'Audio is live (transports stopped)' : 'Audio engine',
+          body: allBlocked
+            ? `${action.message} All three sequencers are stopped, so the rack is silent until you press RUN / STOP on DFAM, play a Mother-32 pad, or press PLAY on Subharmonicon.`
+            : action.message,
           rationale: action.state === 'running'
             ? 'Trigger or start one instrument, then use its analysis tab to connect control changes to sound.'
             : ''
@@ -2114,6 +2277,7 @@
       recipeProgress,
       pathwaySummary,
       gradeTargets,
+      suggestCables: (model, rack) => suggestedCables(model, deriveRackFacts(rack)),
       importProgress: data => importProgress(data, {
         conceptIds: concepts.map(concept => concept.id),
         ideaIds: ideas.map(idea => idea.id),

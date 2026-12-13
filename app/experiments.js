@@ -46,14 +46,58 @@
       throw new Error(`Unknown experiment prerequisite: ${predicate.kind}`);
     }
 
+    const RUN_CONTROLS = Object.freeze({
+      dfam: 'seq.run-stop',
+      mother32: 'seq.run-stop-rec',
+      subharmonicon: 'transport.play'
+    });
+
+    function targetsOf(predicate) {
+      if (predicate.kind === 'audio-running') return [{ kind: 'audio' }];
+      if (predicate.kind === 'transport-running') {
+        const targetId = RUN_CONTROLS[predicate.instrumentId];
+        return targetId ? [{ kind: 'control', instrumentId: predicate.instrumentId, targetId }] : [];
+      }
+      if (predicate.kind === 'cable-present') {
+        return [
+          { kind: 'jack', instrumentId: predicate.from.instrumentId, targetId: predicate.from.jackId },
+          { kind: 'jack', instrumentId: predicate.to.instrumentId, targetId: predicate.to.jackId }
+        ];
+      }
+      if (predicate.kind === 'no-cable-into') {
+        return [{ kind: 'jack', instrumentId: predicate.instrumentId, targetId: predicate.jackId }];
+      }
+      if (predicate.kind === 'value-at-least' || predicate.kind === 'value-between') {
+        return [{ kind: 'control', instrumentId: predicate.instrumentId, targetId: predicate.controlId }];
+      }
+      if (predicate.kind === 'any-of' || predicate.kind === 'all-of') {
+        const seen = new Set();
+        const result = [];
+        for (const inner of predicate.requires) {
+          for (const target of targetsOf(inner)) {
+            const key = `${target.kind}:${target.instrumentId ?? ''}:${target.targetId ?? ''}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            result.push(target);
+            if (result.length >= 2) return result;
+          }
+        }
+        return result;
+      }
+      return [];
+    }
+
     function check(id, rack, context = {}) {
       const experiment = byId.get(id);
       if (!experiment) throw new Error(`Unknown experiment: ${id}`);
+      const failing = experiment.prerequisites.filter(item => !passes(item, rack, context));
       return freeze({
-        ready: experiment.prerequisites.every(item => passes(item, rack, context)),
-        blockers: freeze(experiment.prerequisites
-          .filter(item => !passes(item, rack, context))
-          .map(item => item.blocker))
+        ready: failing.length === 0,
+        blockers: freeze(failing.map(item => item.blocker)),
+        blockerItems: freeze(failing.map(item => freeze({
+          message: item.blocker,
+          targets: freeze(targetsOf(item).map(target => freeze(target)))
+        })))
       });
     }
 

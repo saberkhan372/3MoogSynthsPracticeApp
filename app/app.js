@@ -11,7 +11,8 @@
   const historyApi = window.MOOG_HISTORY;
   const variationsApi = window.MOOG_VARIATIONS;
   const experimentsApi = window.MOOG_EXPERIMENTS;
-  if (!appData || !coachApi || !polyrhythm || !workletSource || !mother32Patterns || !mother32EditorApi || !recorderApi || !historyApi || !variationsApi || !experimentsApi) {
+  const rackToolsApi = window.MOOG_RACK_TOOLS;
+  if (!appData || !coachApi || !polyrhythm || !workletSource || !mother32Patterns || !mother32EditorApi || !recorderApi || !historyApi || !variationsApi || !experimentsApi || !rackToolsApi) {
     document.body.textContent = 'The local runtime bundle is incomplete.';
     return;
   }
@@ -41,6 +42,9 @@
   const stateSummary = document.querySelector('#stateSummary');
   const audioStatus = document.querySelector('#audioStatus');
   const startAudioButton = document.querySelector('#startAudioBtn');
+  const midiButton = document.querySelector('#midiBtn');
+  const midiTargetSelect = document.querySelector('#midiTarget');
+  const midiChannelSelect = document.querySelector('#midiChannel');
   const importInput = document.querySelector('#importInput');
   const hintCard = document.querySelector('#hintCard');
   const hintTitle = document.querySelector('#hintTitle');
@@ -70,17 +74,43 @@
   const recipePathways = document.querySelector('#recipePathways');
   const recipeIntroText = recipeIntro.textContent;
   const repeatHorizonReadout = document.querySelector('#repeatHorizonReadout');
+  const subharmonicRatiosReadout = document.querySelector('#subharmonicRatiosReadout');
   const analysisTabs = [...document.querySelectorAll('.analysis-tab')];
+  const analysisViewButtons = [...document.querySelectorAll('.analysis-view-btn')];
+  const projectMenu = document.querySelector('#projectMenu');
   const scopeCanvas = document.querySelector('#scopeCanvas');
   const spectrumCanvas = document.querySelector('#spectrumCanvas');
   const spectrogramCanvas = document.querySelector('#spectrogramCanvas');
   const analysisReadout = document.querySelector('#analysisReadout');
   const analysisCard = document.querySelector('#analysisCard');
+  const analysisStemMeters = document.querySelector('#analysisStemMeters');
+  const analysisInsights = document.querySelector('#analysisInsights');
+  const traceBtn = document.querySelector('#traceBtn');
+  const signalTraceBar = document.querySelector('#signalTraceBar');
+  const inspectorPanel = document.querySelector('#inspectorPanel');
+  const inspectorBody = document.querySelector('#inspectorBody');
+  const inspectorTabs = [...document.querySelectorAll('.inspector-tab[data-inspector-tab]')];
+  const soundTabDot = document.querySelector('#soundTabDot');
+  const moreTabDot = document.querySelector('#moreTabDot');
+  const statusStemPills = document.querySelector('#statusStemPills');
+  let lastSeenRecapKey = '';
+  const recapSummary = document.querySelector('#recapSummary');
+  const recapMeta = document.querySelector('#recapMeta');
+  const recapSkills = document.querySelector('#recapSkills');
+  const recapNext = document.querySelector('#recapNext');
+  const copyRecapBtn = document.querySelector('#copyRecapBtn');
+  const refreshRecapBtn = document.querySelector('#refreshRecapBtn');
+  const snapshotForm = document.querySelector('#snapshotForm');
+  const snapshotNameInput = document.querySelector('#snapshotNameInput');
+  const snapshotList = document.querySelector('#snapshotList');
+  const snapshotEmpty = document.querySelector('#snapshotEmpty');
+  const saveSnapshotMenuBtn = document.querySelector('#saveSnapshotMenuBtn');
   const performanceCard = document.querySelector('#performanceCard');
   const performanceMeterFill = document.querySelector('#performanceMeterFill');
   const performanceMeterReadout = document.querySelector('#performanceMeterReadout');
   const patchAssist = document.querySelector('#patchAssist');
   const patchAssistText = document.querySelector('#patchAssistText');
+  const patchAssistNav = document.querySelector('#patchAssistNav');
   const patchAssistLegend = document.querySelector('#patchAssistLegend');
   const patchAssistSuggestions = document.querySelector('#patchAssistSuggestions');
   const hintShowButton = document.querySelector('#hintShowBtn');
@@ -94,7 +124,10 @@
   const intentButtons = document.querySelector('#intentButtons');
   const intentScope = document.querySelector('#intentScope');
   const intentLockFields = document.querySelector('#intentLocks');
+  const intentIncludeCable = document.querySelector('#intentIncludeCable');
   const intentStatus = document.querySelector('#intentStatus');
+  const intentRefreshBtn = document.querySelector('#intentRefreshBtn');
+  const intentAudioNote = document.querySelector('#intentAudioNote');
   const intentProposals = document.querySelector('#intentProposals');
   const experimentSelect = document.querySelector('#experimentSelect');
   const experimentIntro = document.querySelector('#experimentIntro');
@@ -126,9 +159,11 @@
   const knobPopoverMeterFill = document.createElement('span');
   knobPopoverMeterFill.className = 'knob-popover__meter-fill';
   knobPopoverMeter.append(knobPopoverMeterFill);
+  const knobPopoverDirection = document.createElement('span');
+  knobPopoverDirection.className = 'knob-popover__direction';
   const knobPopoverHint = document.createElement('span');
   knobPopoverHint.className = 'knob-popover__hint';
-  knobPopover.append(knobPopoverValue, knobPopoverDelta, knobPopoverMeter, knobPopoverHint);
+  knobPopover.append(knobPopoverValue, knobPopoverDelta, knobPopoverDirection, knobPopoverMeter, knobPopoverHint);
   document.body.append(knobPopover);
 
   // Typed entry is a separate element from the read-only popover because it has to take
@@ -180,6 +215,12 @@
   let audioDestinationGains = Object.create(null);
   let audioCrossConnections = [];
   let audioAnalysisGraph = null;
+  let midiAccess = null;
+  let midiConnected = false;
+  let lastMidiPortamentoTime = 0.5;
+  let midiClockLastMs = null;
+  let midiClockIntervals = [];
+  let midiClockTickCount = 0;
   const audioRecorder = recorderApi.create({
     element: document.querySelector('#audioRecorder'),
     ensureAudio: async () => {
@@ -188,14 +229,38 @@
     },
     getAudio: () => ({ context: audioContext, gains: audioDestinationGains }),
     getSnapshot: () => stateForSave(),
-    describeState: describeStateForLog
+    validateSnapshot: snapshot => normalizeImportedState(snapshot).state,
+    describeState: describeStateForLog,
+    onRecallMarker: (marker, take) => recallMarkerSettings(marker, take)
   });
   let selectedAnalysisSource = 'mix';
   let lastAnalysisFrameMs = 0;
+  let lastStemAnalysisMs = 0;
   let lastMeterFrameMs = 0;
   let meterClipUntilMs = 0;
   let lastSpectrogramFrameMs = 0;
   let spectrogramColumnRemainder = 0;
+  let traceMode = false;
+  let hoveredTraceJack = null;
+  let hoveredTracePatchId = null;
+  let lastAnalysisInsightsKey = '';
+  const makeStemTelemetry = () => ({
+    rmsDb: -96,
+    smoothRmsDb: -96,
+    peakDb: -96,
+    lowBandRatio: 0,
+    active: false,
+    lastActiveAtMs: 0,
+    runningSinceMs: 0
+  });
+  const liveAudioSnapshot = {
+    updatedAt: 0,
+    stems: {
+      dfam: makeStemTelemetry(),
+      mother32: makeStemTelemetry(),
+      subharmonicon: makeStemTelemetry()
+    }
+  };
   let spectrumPeakDb = null;
   let spectrumPeakUntilMs = null;
   const audioBlockSizes = { dfam: 128, mother32: 128, subharmonicon: 128 };
@@ -278,17 +343,23 @@
   let variationOffer = null;
   let variationSeed = 1;
   const variationLocks = new Set();
+  let guidedProposal = null;
+  let auditionState = null;
   // An experiment baseline is independent of the player's manual checkpoint. It lasts
   // until the task is kept, restored, or abandoned, including through unrelated edits.
   let activeExperiment = null;
   let experimentSetupBlockers = [];
+  let activeRecipeSteps = [];
   let activeCoachCue = null;
   let patchIdCounter = 0;
   const signalFlowApi = window.MOOG_SIGNAL_FLOW;
+  const signalFlowModel = signalFlowApi && appData.signalFlow
+    ? signalFlowApi.createSignalFlow({ specs: appData.specs, signalFlow: appData.signalFlow })
+    : null;
   // Constructed without drawing; drawCables() renders it once the rack exists.
-  const wiringView = signalFlowApi && appData.signalFlow
+  const wiringView = signalFlowApi && signalFlowModel
     ? signalFlowApi.createWiringView({
-      flow: signalFlowApi.createSignalFlow({ specs: appData.specs, signalFlow: appData.signalFlow }),
+      flow: signalFlowModel,
       rack,
       button: document.querySelector('#wiringBtn'),
       jackAnchor: (endpoint, bounds) => cableAnchor(endpoint, bounds),
@@ -353,6 +424,9 @@
   function setStatus(message, tone = 'normal') {
     statusText.textContent = message;
     statusText.dataset.tone = tone;
+    if (audioRecorder.recording && (tone === 'warning' || tone === 'error')) {
+      audioRecorder.noteActivity({ kind: 'status', tone, text: String(message) });
+    }
   }
 
   function allParametersCount() {
@@ -562,20 +636,37 @@
     return model;
   }
 
+  function openCardDisclosure(card) {
+    const disclosure = card?.querySelector('details.card__disclosure');
+    if (disclosure) disclosure.open = true;
+  }
+
   function renderRecipeCard() {
     const progress = coachEngine.recipeProgress(coachSessionModel, coachRackState());
+    activeRecipeSteps = progress?.steps ? [...progress.steps] : [];
+    if (progress) openCardDisclosure(document.querySelector('#recipeCard'));
     stopRecipeButton.hidden = !progress;
     recipeIntro.textContent = progress
       ? `${progress.title}: ${progress.doneCount} of ${progress.total} steps in place.`
       : recipeIntroText;
     recipeSteps.hidden = !progress;
-    recipeSteps.replaceChildren(...(progress?.steps ?? []).map(step => {
+    recipeSteps.replaceChildren(...activeRecipeSteps.map((step, index) => {
       const item = document.createElement('li');
-      item.textContent = step.panel;
+      const label = document.createElement('span');
+      label.textContent = step.panel;
+      item.append(label);
       item.title = step.text;
       if (step.done) item.className = 'recipe-step--done';
       else if (step.current) item.className = 'recipe-step--current';
       if (step.current) item.setAttribute('aria-current', 'step');
+      if (!step.done && (step.needsAudio || step.targets?.length)) {
+        const show = document.createElement('button');
+        show.type = 'button';
+        show.className = 'recipe-step__show';
+        show.dataset.stepIndex = String(index);
+        show.textContent = step.needsAudio ? 'Show Start Audio' : 'Show on panel';
+        item.append(document.createTextNode(' '), show);
+      }
       return item;
     }));
     recipeList.hidden = Boolean(progress);
@@ -592,6 +683,7 @@
       button.append(title, summary);
       return button;
     }));
+    refreshMoreTabBadge();
     // Completed pathways and the ways to build on them (docs/design/10).
     const pathways = coachEngine.pathwaySummary(coachSessionModel, coachRackState());
     recipePathways.hidden = !pathways.length;
@@ -614,7 +706,12 @@
         button.textContent = item.done ? `Built: ${item.title}` : `Build on it: ${item.title}`;
         button.setAttribute('aria-description', [item.result, item.listeningPrompt].filter(Boolean).join(' '));
         return button;
-      })];
+      }), ...(activeCoachCue?.id?.includes(pathway.id) ? [(() => {
+        const note = document.createElement('p');
+        note.className = 'recipe-pathways__active';
+        note.textContent = `${activeCoachCue.title}: ${activeCoachCue.body}`;
+        return note;
+      })()] : [])];
     }));
   }
 
@@ -674,7 +771,61 @@
 
   // Feedback, tray promotion, guidance, and reset act on the coach itself, so they bypass
   // the semantic action history.
+  function activityFromAction(action) {
+    const mode = action.mode ?? projectState.ui?.mode ?? 'practice';
+    if (action.type === 'output-selected' || action.type === 'input-selected') {
+      return {
+        kind: 'patch-ui',
+        type: action.type,
+        instrumentId: action.instrumentId,
+        targetId: action.targetId,
+        text: `${action.type === 'output-selected' ? 'Selected output' : 'Selected input'} ${endpointLabel(action.endpoint)}`
+      };
+    }
+    if (action.type === 'intent') {
+      return {
+        kind: 'intent',
+        intentId: action.intentId,
+        scope: action.scope,
+        offered: action.offered,
+        text: `Requested intention "${action.intentId}" (scope: ${action.scope}, ${action.offered} offered)`
+      };
+    }
+    if (action.type.startsWith('experiment-')) {
+      return {
+        kind: 'experiment',
+        type: action.type,
+        experimentId: action.experimentId ?? null,
+        view: action.view ?? null,
+        prediction: action.prediction ?? null,
+        text: `${action.type}${action.experimentId ? ` (${action.experimentId})` : ''}${action.view ? ` · ${action.view}` : ''}${action.prediction ? ` · ${action.prediction}` : ''}`
+      };
+    }
+    if (action.type === 'practice-mode' || action.type === 'perform-mode') {
+      return { kind: 'mode', mode, text: `Switched to ${mode} mode` };
+    }
+    if (action.type === 'analysis-source') {
+      return { kind: 'analysis', source: action.sourceName, text: `Analysis source: ${action.sourceName}` };
+    }
+    if (action.type === 'audio') {
+      return { kind: 'audio', state: action.state, text: action.message || `Audio ${action.state}` };
+    }
+    if (action.type === 'project') {
+      return { kind: 'project-ui', title: action.title, text: action.message ? `${action.title}: ${action.message}` : action.title };
+    }
+    return { kind: 'action', type: action.type, text: action.message || action.title || action.type };
+  }
+
   function coachControl(action) {
+    if (audioRecorder.recording) {
+      const detail = action.recipeId ?? action.cueId ?? action.verdict ?? action.level ?? action.itemId ?? '';
+      audioRecorder.noteActivity({
+        kind: 'coach',
+        type: action.type,
+        detail: detail || null,
+        text: detail ? `${action.type}: ${detail}` : action.type
+      });
+    }
     applyCoachOutcome(coachEngine.evaluate(
       { mode: projectState.ui?.mode ?? 'practice', ...action },
       coachRackState(),
@@ -683,10 +834,20 @@
     // Choosing an idea, build-on, or guide is a request to see it; plain hints never scroll.
     if (activeCoachCue && ['promote-alternate', 'show-build-on', 'start-recipe'].includes(action.type)) {
       revealElements((activeCoachCue.targets ?? []).map(coachTargetElement), { onlyIfHidden: true });
+      if (!hintCard.hidden) hintCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      renderRecipeCard();
     }
   }
 
   function hideCoachCue(reason = 'hide') {
+    if (reason === 'dismiss' && audioRecorder.recording) {
+      audioRecorder.noteActivity({
+        kind: 'coach',
+        type: 'dismiss-cue',
+        cueId: activeCoachCue?.id ?? null,
+        text: `Dismissed hint${activeCoachCue?.title ? `: ${activeCoachCue.title}` : ''}`
+      });
+    }
     const outcome = coachEngine.evaluate(
       { type: reason === 'dismiss' ? 'dismiss-cue' : 'clear-cue', mode: 'practice' },
       coachRackState(),
@@ -703,7 +864,13 @@
       mode: projectState.ui?.mode ?? 'practice',
       timestamp: performance.now()
     });
-    if (audioRecorder.recording) audioRecorder.note(patchLogEvent(normalized));
+    if (audioRecorder.recording) {
+      const perfEvent = patchLogEvent(normalized);
+      if (perfEvent) audioRecorder.note(perfEvent);
+      else if (normalized.type !== 'jack-hover' && normalized.type !== 'starter') {
+        audioRecorder.noteActivity(activityFromAction(normalized));
+      }
+    }
     coachActionHistory.push(normalized);
     if (coachActionHistory.length > 64) coachActionHistory.shift();
     const outcome = coachEngine.evaluate(
@@ -718,9 +885,12 @@
       persistCoachProgress();
       return outcome.cue;
     }
+    if (outcome.cue) lastCoachCueActionType = normalized.type;
     applyCoachOutcome(outcome);
     return outcome.cue;
   }
+
+  let lastCoachCueActionType = null;
 
   function showStarterHint() {
     if (projectState.patches.length !== 0) return;
@@ -728,6 +898,8 @@
   }
 
   function showHintForJack(endpoint) {
+    if (selectedOutput || selectedInput) return;
+    if (activeCoachCue && !hintCard.hidden && lastCoachCueActionType !== 'jack-hover') return;
     const occupied = projectState.patches.some(patch => (
       endpointsMatch(patch.from, endpoint) || endpointsMatch(patch.to, endpoint)
     ));
@@ -988,6 +1160,11 @@
   }
 
   function updateRepeatHorizon() {
+    if (subharmonicRatiosReadout) {
+      subharmonicRatiosReadout.value = rackToolsApi.formatSubharmoniconStructure(
+        projectState.instruments.subharmonicon.parameters
+      );
+    }
     const rhythms = subharmoniconRhythms();
     const horizon = polyrhythm.repeatHorizon(rhythms);
     const egOff = subharmoniconEgMode() === 0;
@@ -1202,6 +1379,179 @@
     return surface;
   }
 
+  function applyRackToolChanges(changes, label) {
+    if (!changes?.length) return false;
+    const values = changes.filter(change => Math.abs(change.before - change.after) > 1e-6);
+    if (!values.length) {
+      setStatus(`${label}: already set.`, 'normal');
+      return false;
+    }
+    applyingHistory = true;
+    try {
+      for (const change of values) {
+        writeParameterById(change.instrumentId, change.parameterId, change.after);
+      }
+    } finally {
+      applyingHistory = false;
+    }
+    editHistory = historyApi.record(editHistory, {
+      kind: 'settings',
+      label,
+      values,
+      at: performance.now()
+    });
+    syncHistoryControls();
+    syncExperimentViewToProject();
+    markVariationOfferStale();
+    setStatus(`${label}. Undo returns to the previous settings.`, 'success');
+    recordAction({
+      type: 'project',
+      title: 'Rack tools',
+      message: `${label}.`
+    });
+    return true;
+  }
+
+  function makeDfamSequencerTools() {
+    const details = document.createElement('details');
+    details.id = 'dfamSequencerTools';
+    details.className = 'pattern-editor';
+    const summary = document.createElement('summary');
+    summary.textContent = 'DFAM step tools';
+    const body = document.createElement('div');
+    body.className = 'pattern-editor__body';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'pattern-editor__toolbar';
+
+    const starterLabel = document.createElement('label');
+    starterLabel.textContent = 'Starter ';
+    const starterSelect = document.createElement('select');
+    starterSelect.id = 'dfamStarterPattern';
+    for (const starter of rackToolsApi.dfamStarters()) {
+      starterSelect.add(new Option(starter.name, starter.id));
+    }
+    starterLabel.append(starterSelect);
+
+    const actions = document.createElement('div');
+    actions.className = 'pattern-editor__actions';
+    const addButton = (label, onClick) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.addEventListener('click', onClick);
+      actions.append(button);
+    };
+    addButton('Load starter', () => {
+      const selected = starterSelect.selectedOptions[0]?.textContent ?? 'DFAM starter';
+      applyRackToolChanges(
+        rackToolsApi.dfamChangesForStarter(projectState.instruments.dfam.parameters, starterSelect.value),
+        `DFAM starter: ${selected}`
+      );
+    });
+    addButton('← Rotate both', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForRotate(projectState.instruments.dfam.parameters, 'both', -1),
+      'DFAM rotate both left'
+    ));
+    addButton('Rotate both →', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForRotate(projectState.instruments.dfam.parameters, 'both', 1),
+      'DFAM rotate both right'
+    ));
+    addButton('← Pitch', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForRotate(projectState.instruments.dfam.parameters, 'pitch', -1),
+      'DFAM rotate pitch left'
+    ));
+    addButton('Pitch →', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForRotate(projectState.instruments.dfam.parameters, 'pitch', 1),
+      'DFAM rotate pitch right'
+    ));
+    addButton('← Velocity', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForRotate(projectState.instruments.dfam.parameters, 'velocity', -1),
+      'DFAM rotate velocity left'
+    ));
+    addButton('Velocity →', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForRotate(projectState.instruments.dfam.parameters, 'velocity', 1),
+      'DFAM rotate velocity right'
+    ));
+    addButton('Accent odd', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForAccentOdd(projectState.instruments.dfam.parameters),
+      'DFAM accent odd steps'
+    ));
+    addButton('Reset rows', () => applyRackToolChanges(
+      rackToolsApi.dfamChangesForReset(projectState.instruments.dfam.parameters),
+      'DFAM reset pitch and velocity rows'
+    ));
+
+    toolbar.append(starterLabel, actions);
+    body.append(toolbar);
+    details.append(summary, body);
+    details.addEventListener('toggle', scheduleCableDraw);
+    return details;
+  }
+
+  function makeSubharmoniconTools() {
+    const details = document.createElement('details');
+    details.id = 'subharmoniconTools';
+    details.className = 'pattern-editor';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Subharmonicon quick setup';
+    const body = document.createElement('div');
+    body.className = 'pattern-editor__body';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'pattern-editor__toolbar';
+
+    const starterLabel = document.createElement('label');
+    starterLabel.textContent = 'Starter ';
+    const starterSelect = document.createElement('select');
+    starterSelect.id = 'subharmoniconStarter';
+    for (const starter of rackToolsApi.subharmoniconStarters()) {
+      starterSelect.add(new Option(starter.name, starter.id));
+    }
+    starterLabel.append(starterSelect);
+
+    const actions = document.createElement('div');
+    actions.className = 'pattern-editor__actions';
+    const addButton = (label, onClick) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.addEventListener('click', onClick);
+      actions.append(button);
+    };
+    addButton('Load starter', () => {
+      const selected = starterSelect.selectedOptions[0]?.textContent ?? 'Subharmonicon starter';
+      applyRackToolChanges(
+        rackToolsApi.subharmoniconChangesForStarter(projectState.instruments.subharmonicon.parameters, starterSelect.value),
+        `Subharmonicon starter: ${selected}`
+      );
+    });
+    addButton('← Rotate Seq 1', () => applyRackToolChanges(
+      rackToolsApi.subharmoniconChangesForRotate(projectState.instruments.subharmonicon.parameters, 'seq1', -1),
+      'Subharmonicon rotate Seq 1 left'
+    ));
+    addButton('Rotate Seq 1 →', () => applyRackToolChanges(
+      rackToolsApi.subharmoniconChangesForRotate(projectState.instruments.subharmonicon.parameters, 'seq1', 1),
+      'Subharmonicon rotate Seq 1 right'
+    ));
+    addButton('← Rotate Seq 2', () => applyRackToolChanges(
+      rackToolsApi.subharmoniconChangesForRotate(projectState.instruments.subharmonicon.parameters, 'seq2', -1),
+      'Subharmonicon rotate Seq 2 left'
+    ));
+    addButton('Rotate Seq 2 →', () => applyRackToolChanges(
+      rackToolsApi.subharmoniconChangesForRotate(projectState.instruments.subharmonicon.parameters, 'seq2', 1),
+      'Subharmonicon rotate Seq 2 right'
+    ));
+    addButton('Reset rhythms', () => applyRackToolChanges(
+      rackToolsApi.subharmoniconChangesForReset(projectState.instruments.subharmonicon.parameters),
+      'Subharmonicon reset rhythms and sequences'
+    ));
+
+    toolbar.append(starterLabel, actions);
+    body.append(toolbar);
+    details.append(summary, body);
+    details.addEventListener('toggle', scheduleCableDraw);
+    return details;
+  }
+
   function renderRack() {
     rack.replaceChildren();
 
@@ -1267,13 +1617,14 @@
 
       faceplate.append(header, controlSurface, patchbay);
       panel.append(faceplate);
+      if (instrumentId === 'dfam') panel.append(makeDfamSequencerTools());
       if (instrumentId === 'mother32') {
         patternEditor = mother32EditorApi.create({
           getBank: () => projectState.instruments.mother32.patternBank,
           onChange: (restart, beforeBank) => {
             syncAudioPattern(restart);
             if (!applyingHistory && beforeBank) {
-              clearVariationOffer();
+              markVariationOfferStale();
               editHistory = historyApi.record(editHistory, {
                 kind: 'pattern',
                 label: restart ? 'Mother-32 pattern selection' : 'Mother-32 pattern edit',
@@ -1298,6 +1649,7 @@
         });
         panel.append(patternEditor.element);
       }
+      if (instrumentId === 'subharmonicon') panel.append(makeSubharmoniconTools());
       rack.append(panel);
     }
 
@@ -1664,9 +2016,290 @@
       : `${Math.round(spectrum.peakHz)} Hz`;
     analysisReadout.value = `${sourceName} · ${rmsVolts.toFixed(2)} Vrms · ` +
       `${(truePeak * voltsPerFloat).toFixed(2)} V peak · strongest ${peakLabel}`;
+    if (timestamp - lastStemAnalysisMs >= 400) {
+      lastStemAnalysisMs = timestamp;
+      updateStemMetersAndInsights(timestamp);
+    }
+  }
+
+  function stackedInputEntries() {
+    const byInput = new Map();
+    for (const patch of projectState.patches) {
+      const key = endpointKey(patch.to);
+      if (!byInput.has(key)) byInput.set(key, { key, endpoint: patch.to, patches: [] });
+      byInput.get(key).patches.push(patch);
+    }
+    return [...byInput.values()].filter(entry => entry.patches.length >= 2);
+  }
+
+  function setInspectorTab(tabId) {
+    if (!inspectorPanel || !tabId) return;
+    inspectorPanel.dataset.activeTab = tabId;
+    if (inspectorBody) inspectorBody.scrollTop = 0;
+    for (const tab of inspectorTabs) {
+      tab.setAttribute('aria-selected', String(tab.dataset.inspectorTab === tabId));
+    }
+    if (tabId === 'more') {
+      renderSessionRecap();
+      renderSnapshots();
+      markRecapSeen();
+    }
+  }
+
+  function selectAnalysisSourceById(sourceId) {
+    setInspectorTab('sound');
+    const tab = analysisTabs.find(candidate => candidate.dataset.analysisSource === sourceId);
+    if (tab) tab.click();
+  }
+
+  function syncStemMeterSelection() {
+    if (!analysisStemMeters) return;
+    for (const btn of analysisStemMeters.querySelectorAll('.analysis-stem')) {
+      btn.dataset.selected = String(btn.dataset.stem === selectedAnalysisSource);
+    }
+  }
+
+  function computeLowBandRatio(freqDb, sampleRate) {
+    const binHz = sampleRate / (freqDb.length * 2);
+    const startBin = Math.max(1, Math.floor(30 / binHz));
+    const lowEndBin = Math.min(freqDb.length - 1, Math.ceil(220 / binHz));
+    const highEndBin = Math.min(freqDb.length - 1, Math.ceil(6000 / binHz));
+    let lowEnergy = 0;
+    let totalEnergy = 0;
+    for (let i = startBin; i <= highEndBin; i += 1) {
+      const db = freqDb[i];
+      if (!Number.isFinite(db) || db < -90) continue;
+      const mag = 10 ** (db / 20);
+      const energy = mag * mag;
+      totalEnergy += energy;
+      if (i <= lowEndBin) lowEnergy += energy;
+    }
+    return totalEnergy > 1e-12 ? lowEnergy / totalEnergy : 0;
+  }
+
+  function renderAnalysisInsights(items) {
+    if (soundTabDot) soundTabDot.hidden = !items.some(item => item.level === 'warn');
+    if (!analysisInsights) return;
+    const key = items.map(item => `${item.id}:${item.level}:${item.title}:${item.body}`).join('|');
+    if (key === lastAnalysisInsightsKey) return;
+    lastAnalysisInsightsKey = key;
+    analysisInsights.replaceChildren(...items.map(item => {
+      const box = document.createElement('div');
+      box.className = 'analysis-insight';
+      box.dataset.level = item.level;
+      const text = document.createElement('p');
+      const strong = document.createElement('strong');
+      strong.textContent = `${item.title}: `;
+      text.append(strong, document.createTextNode(item.body));
+      box.append(text);
+      if (item.actions?.length) {
+        const actions = document.createElement('div');
+        actions.className = 'analysis-insight__actions';
+        for (const action of item.actions) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'analysis-insight__btn';
+          button.textContent = action.label;
+          button.addEventListener('click', action.onClick);
+          actions.append(button);
+        }
+        box.append(actions);
+      }
+      return box;
+    }));
+  }
+
+  function updateStemMetersAndInsights(timestamp) {
+    if (!audioAnalysisGraph?.connected || !audioContext) return;
+    const ids = ['dfam', 'mother32', 'subharmonicon'];
+    const sampleRate = audioContext.sampleRate || 48000;
+    for (const id of ids) {
+      const analyser = audioAnalysisGraph.analyzers[id];
+      const buffers = audioAnalysisGraph.buffers[id];
+      if (!analyser || !buffers) continue;
+      if (id !== selectedAnalysisSource) {
+        analyser.getFloatTimeDomainData(buffers.time);
+        analyser.getFloatFrequencyData(buffers.frequency);
+      }
+      let sumSq = 0;
+      let peak = 0;
+      for (let i = 0; i < buffers.time.length; i += 1) {
+        const sample = buffers.time[i];
+        sumSq += sample * sample;
+        const abs = Math.abs(sample);
+        if (abs > peak) peak = abs;
+      }
+      const rms = Math.sqrt(sumSq / buffers.time.length);
+      const rmsDb = 20 * Math.log10(Math.max(rms, 1e-5));
+      const peakDb = 20 * Math.log10(Math.max(peak, 1e-5));
+      const stem = liveAudioSnapshot.stems[id];
+      const isRunning = Boolean(coachTransport[id]?.running);
+      if (isRunning) { if (!stem.runningSinceMs) stem.runningSinceMs = timestamp; } else { stem.runningSinceMs = 0; }
+      if (rmsDb > -52) {
+        stem.lastActiveAtMs = timestamp;
+        stem.smoothRmsDb = stem.smoothRmsDb < -80 ? rmsDb : (stem.smoothRmsDb * 0.65 + rmsDb * 0.35);
+      } else if (!stem.lastActiveAtMs || timestamp - stem.lastActiveAtMs > 2400) {
+        stem.smoothRmsDb = rmsDb;
+      }
+      stem.rmsDb = rmsDb;
+      stem.peakDb = peakDb;
+      stem.lowBandRatio = computeLowBandRatio(buffers.frequency, sampleRate);
+      stem.active = rmsDb > -52 || (stem.lastActiveAtMs > 0 && timestamp - stem.lastActiveAtMs < 2400);
+
+      const meterEl = analysisStemMeters?.querySelector(`.analysis-stem[data-stem="${id}"]`);
+      if (meterEl) {
+        meterEl.dataset.active = String(stem.active);
+        meterEl.dataset.selected = String(selectedAnalysisSource === id);
+        const dbEl = meterEl.querySelector('.analysis-stem__db');
+        const fillEl = meterEl.querySelector('.analysis-stem__fill');
+        if (dbEl) {
+          dbEl.textContent = stem.active ? `${Math.round(stem.rmsDb)} dB` : (isRunning ? 'quiet' : 'idle');
+        }
+        if (fillEl) {
+          const pct = Math.max(0, Math.min(100, ((stem.rmsDb + 64) / 64) * 100));
+          fillEl.style.width = `${stem.active ? Math.max(6, pct) : 0}%`;
+        }
+      }
+    }
+    liveAudioSnapshot.updatedAt = timestamp;
+
+    const insights = [];
+    const activeIds = ids.filter(id => liveAudioSnapshot.stems[id].active);
+
+    for (const id of ids) {
+      const stem = liveAudioSnapshot.stems[id];
+      const isRunning = Boolean(coachTransport[id]?.running);
+      if (isRunning && stem.runningSinceMs > 0 && timestamp - stem.runningSinceMs > 2600 && !stem.active) {
+        const name = appData.specs[id]?.name ?? id;
+        const hint = id === 'subharmonicon'
+          ? 'Check VOLUME, CUTOFF, or assign a RHYTHM to SEQ 1/2.'
+          : 'Check VOLUME, CUTOFF, or VCA level on the panel.';
+        insights.push({
+          id: `silent-${id}`,
+          level: 'warn',
+          title: `${name} is running but silent`,
+          body: hint,
+          actions: [{
+            label: `Inspect ${name}`,
+            onClick: () => { jumpToSection(id); selectAnalysisSourceById(id); }
+          }]
+        });
+      }
+    }
+
+    if (activeIds.length >= 2 && insights.length < 2) {
+      const sorted = [...activeIds].sort((a, b) => liveAudioSnapshot.stems[b].smoothRmsDb - liveAudioSnapshot.stems[a].smoothRmsDb);
+      const loudest = sorted[0];
+      const quietest = sorted[sorted.length - 1];
+      const spread = liveAudioSnapshot.stems[loudest].smoothRmsDb - liveAudioSnapshot.stems[quietest].smoothRmsDb;
+      if (spread > 11) {
+        const loudName = appData.specs[loudest]?.name ?? loudest;
+        const quietName = appData.specs[quietest]?.name ?? quietest;
+        insights.push({
+          id: `imbalance-${quietest}`,
+          level: 'warn',
+          title: `${quietName} sits ${Math.round(spread)} dB below ${loudName}`,
+          body: `Raise ${quietName} VOLUME or pull ${loudName} back slightly so both voices read clearly.`,
+          actions: [{
+            label: `Inspect ${quietName}`,
+            onClick: () => { jumpToSection(quietest); selectAnalysisSourceById(quietest); }
+          }]
+        });
+      }
+    }
+
+    if (insights.length < 2 && liveAudioSnapshot.stems.mother32.active && liveAudioSnapshot.stems.subharmonicon.active) {
+      const m32 = liveAudioSnapshot.stems.mother32;
+      const sub = liveAudioSnapshot.stems.subharmonicon;
+      if (m32.lowBandRatio > 0.42 && sub.lowBandRatio > 0.42 && m32.smoothRmsDb > -44 && sub.smoothRmsDb > -44) {
+        insights.push({
+          id: 'low-overlap',
+          level: 'info',
+          title: 'Low-end overlap below 220 Hz',
+          body: 'Mother-32 and Subharmonicon are both carrying heavy bass energy. Opening one filter or raising an octave will separate them.',
+          actions: [{
+            label: 'Inspect Subharmonicon',
+            onClick: () => { jumpToSection('subharmonicon'); selectAnalysisSourceById('subharmonicon'); }
+          }]
+        });
+      }
+    }
+
+    const stacked = stackedInputEntries();
+    if (stacked.length && insights.length < 2) {
+      const first = stacked[0];
+      const label = endpointDisplayName(first.endpoint);
+      insights.push({
+        id: `stacked-${first.key}`,
+        level: 'info',
+        title: `Stacked input on ${label} (${first.patches.length} cables)`,
+        body: 'This app sums stacked CV cables automatically; on hardware you would patch them through a mixer first.',
+        actions: [{
+          label: 'Trace signal',
+          onClick: () => {
+            if (!traceMode) setTraceMode(true);
+            hoveredTraceJack = first.endpoint;
+            jumpToSection(first.endpoint.instrumentId);
+            scheduleCableDraw();
+          }
+        }]
+      });
+    }
+
+    if (!insights.length && activeIds.length >= 2) {
+      const names = activeIds.map(id => appData.specs[id]?.name ?? id);
+      const rmsValues = activeIds.map(id => liveAudioSnapshot.stems[id].smoothRmsDb);
+      const spread = Math.round(Math.max(...rmsValues) - Math.min(...rmsValues));
+      insights.push({
+        id: `balanced-${activeIds.join('-')}`,
+        level: 'ok',
+        title: 'Balanced mix',
+        body: `${names.join(', ')} are all audible within ~${spread} dB.`
+      });
+    }
+
+    if (statusStemPills) {
+      const warnIds = new Set();
+      for (const item of insights) {
+        if (item.level !== 'warn') continue;
+        const m = /^(?:silent|imbalance)-(.+)$/.exec(item.id);
+        if (m) warnIds.add(m[1]);
+      }
+      for (const pill of statusStemPills.querySelectorAll('.status-stem[data-stem]')) {
+        const id = pill.dataset.stem;
+        const stem = liveAudioSnapshot.stems[id];
+        const state = warnIds.has(id) ? 'warn' : (stem?.active ? 'ok' : 'idle');
+        pill.dataset.state = state;
+      }
+    }
+    renderAnalysisInsights(insights.slice(0, 2));
   }
 
   const patchGrades = ['suggested', 'natural', 'creative', 'occupied', 'connected', 'unusable'];
+
+  function activeSuggestedCablePairs() {
+    const pairs = [];
+    const addFromTargets = targets => {
+      const jacks = (targets ?? []).filter(target => target?.kind === 'jack');
+      if (jacks.length < 2) return;
+      const outs = jacks.filter(target => jackElement({ instrumentId: target.instrumentId, jackId: target.targetId })?.dataset.direction === 'out');
+      const ins = jacks.filter(target => jackElement({ instrumentId: target.instrumentId, jackId: target.targetId })?.dataset.direction === 'in');
+      if (outs.length && ins.length) {
+        pairs.push({
+          from: { instrumentId: outs[0].instrumentId, jackId: outs[0].targetId },
+          to: { instrumentId: ins[0].instrumentId, jackId: ins[0].targetId }
+        });
+      }
+    };
+    addFromTargets(activeCoachCue?.targets);
+    const nextRecipeStep = (activeRecipeSteps ?? []).find(step => !step.done);
+    if (nextRecipeStep) addFromTargets(nextRecipeStep.targets);
+    if (guidedProposal?.cable) pairs.push({ from: guidedProposal.cable.from, to: guidedProposal.cable.to });
+    for (const proposal of variationOffer?.proposals ?? []) {
+      if (proposal.cableSuggestion) pairs.push({ from: proposal.cableSuggestion.from, to: proposal.cableSuggestion.to });
+    }
+    return pairs;
+  }
 
   function refreshSelection() {
     const source = selectedOutput ?? selectedInput;
@@ -1677,16 +2310,42 @@
       ? new Map(coachEngine.gradeTargets(source, coachRackState(), coachSessionModel)
         .map(entry => [endpointKey(entry.endpoint), entry]))
       : new Map();
+    const cueDestinationKeys = new Set();
+    const cueDestinationEndpoints = [];
+    if (source) {
+      for (const pair of activeSuggestedCablePairs()) {
+        const partner = selectedOutput && endpointsMatch(pair.from, selectedOutput)
+          ? pair.to
+          : (selectedInput && endpointsMatch(pair.to, selectedInput) ? pair.from : null);
+        if (!partner) continue;
+        const key = endpointKey(partner);
+        if (!cueDestinationKeys.has(key)) {
+          cueDestinationKeys.add(key);
+          cueDestinationEndpoints.push(partner);
+          const existing = targetGrades.get(key);
+          targetGrades.set(key, {
+            ...(existing ?? { endpoint: partner, reasons: [] }),
+            endpoint: partner,
+            grade: 'suggested',
+            suggestionRank: -1,
+            summary: `Suggested target · ${existing?.summary || 'completes the active suggestion'}`
+          });
+        }
+      }
+    }
     for (const jack of rack.querySelectorAll('.jack')) {
       const endpoint = { instrumentId: jack.dataset.instrumentId, jackId: jack.dataset.jackId };
+      const key = endpointKey(endpoint);
       const isSelected = Boolean(source && endpointsMatch(source, endpoint));
       const isCandidate = Boolean(partnerDirection && jack.dataset.direction === partnerDirection);
-      const grade = isCandidate ? targetGrades.get(endpointKey(endpoint)) : null;
+      const grade = isCandidate ? targetGrades.get(key) : null;
       const isPreview = Boolean(preview && endpointsMatch(preview, endpoint));
+      const isCueDest = Boolean(isCandidate && cueDestinationKeys.has(key));
       jack.classList.toggle('jack--selected', isSelected);
       jack.classList.toggle('jack--source-selected', Boolean(isSelected && selectedOutput));
       jack.classList.toggle('jack--destination-selected', Boolean(isSelected && selectedInput));
       jack.classList.toggle('jack--compatible-target', isCandidate);
+      jack.classList.toggle('jack--cue-destination', isCueDest);
       jack.classList.toggle('jack--preview-target', isPreview);
       jack.classList.toggle('jack--preview-source', Boolean(isPreview && selectedInput));
       jack.classList.toggle('jack--not-target', Boolean(source && !isSelected && !isCandidate));
@@ -1703,10 +2362,15 @@
         jack.setAttribute('aria-label', jack.dataset.baseLabel);
       }
     }
+    syncPatchAssistNav(source, cueDestinationEndpoints);
     renderPatchSuggestions(source);
     const suggestedCount = [...targetGrades.values()].filter(entry => entry.grade === 'suggested').length;
     const fits = suggestedCount ? ` ${suggestedCount} fit${suggestedCount === 1 ? 's' : ''} your patch.` : '';
+    const targetHint = cueDestinationEndpoints.length
+      ? ` Suggested target: ${cueDestinationEndpoints.map(endpointLabel).join(', ')}.`
+      : '';
     patchAssistLegend.hidden = !source;
+    if (source) setInspectorTab('play');
     if (!source) {
       patchAssist.hidden = true;
       patchAssistText.textContent = 'Choose a highlighted input.';
@@ -1719,14 +2383,14 @@
         `${reasons.length ? ` ${reasons.join(' ')}` : ''} Click to complete; Escape cancels.`;
     } else if (selectedOutput) {
       patchAssist.hidden = false;
-      patchAssistText.textContent = `${endpointLabel(selectedOutput)} is the source. Choose a glowing input; Escape cancels.${fits}`;
+      patchAssistText.textContent = `${endpointLabel(selectedOutput)} is the source.${targetHint} Choose a glowing input; Escape cancels.${fits}`;
     } else {
       const occupants = projectState.patches.filter(patch => endpointsMatch(patch.to, selectedInput));
       const note = occupants.length
         ? ` It already receives ${occupants.map(patch => endpointLabel(patch.from)).join(', ')}; another source needs a mixer.`
         : '';
       patchAssist.hidden = false;
-      patchAssistText.textContent = `${endpointLabel(selectedInput)} is the destination.${note} Choose a glowing output; Escape cancels.${fits}`;
+      patchAssistText.textContent = `${endpointLabel(selectedInput)} is the destination.${note}${targetHint} Choose a glowing output; Escape cancels.${fits}`;
     }
   }
 
@@ -1944,9 +2608,33 @@
     targetLocator.replaceChildren(...Object.values(rows));
   }
 
+  function syncPatchAssistNav(source, cueDestinations = []) {
+    if (!patchAssistNav) return;
+    const fitActive = document.body.dataset.rackView === 'fit';
+    const fitBtn = patchAssistNav.querySelector('[data-patch-fit]');
+    if (fitBtn) {
+      fitBtn.setAttribute('aria-pressed', String(fitActive));
+      fitBtn.textContent = fitActive ? 'Full size' : 'Fit all 3';
+    }
+    const suggestedSynths = new Set();
+    const targetSynths = new Set(cueDestinations.map(endpoint => endpoint.instrumentId));
+    if (source) {
+      for (const entry of targetGrades.values()) {
+        if (entry.grade === 'suggested') suggestedSynths.add(entry.endpoint.instrumentId);
+      }
+    }
+    for (const button of patchAssistNav.querySelectorAll('[data-patch-jump]')) {
+      button.dataset.hasSuggested = String(suggestedSynths.has(button.dataset.patchJump));
+      button.dataset.hasTarget = String(targetSynths.has(button.dataset.patchJump));
+    }
+  }
+
   function renderPatchSuggestions(source) {
     const suggested = source
-      ? [...targetGrades.values()].filter(entry => entry.grade === 'suggested').slice(0, 5)
+      ? [...targetGrades.values()]
+        .filter(entry => entry.grade === 'suggested')
+        .sort((left, right) => (left.suggestionRank ?? Infinity) - (right.suggestionRank ?? Infinity))
+        .slice(0, 5)
       : [];
     const key = source ? `${endpointKey(source)}|${suggested.map(entry => endpointKey(entry.endpoint)).join(',')}` : '';
     patchAssistSuggestions.hidden = !suggested.length;
@@ -1977,11 +2665,211 @@
     }));
   }
 
+  function endpointDisplayName(endpoint) {
+    if (!endpoint) return '';
+    const spec = appData.specs[endpoint.instrumentId];
+    const jack = spec?.patchbay?.jacks?.find(item => item.id === endpoint.jackId);
+    const synthName = spec?.name ?? endpoint.instrumentId;
+    return `${synthName} ${jack?.name ?? endpoint.jackId}`;
+  }
+
+  function setTraceMode(enabled, { record = true } = {}) {
+    traceMode = Boolean(enabled);
+    document.body.dataset.traceMode = traceMode ? 'on' : 'off';
+    if (traceBtn) traceBtn.setAttribute('aria-pressed', String(traceMode));
+    if (!traceMode) hoveredTraceJack = null;
+    if (record && audioRecorder.recording) {
+      audioRecorder.noteActivity({
+        kind: 'trace-mode',
+        id: 'traceBtn',
+        pressed: String(traceMode),
+        text: traceMode ? 'Enabled Trace signal overlay' : 'Disabled Trace signal overlay'
+      });
+    }
+    scheduleCableDraw();
+  }
+
+  const internalTraceBridges = new Map([
+    ['mother32/mult-in', ['mother32/mult-1-out', 'mother32/mult-2-out']],
+    ['mother32/mult-1-out', ['mother32/mult-in', 'mother32/mult-2-out']],
+    ['mother32/mult-2-out', ['mother32/mult-in', 'mother32/mult-1-out']]
+  ]);
+
+  function computeTracedChain(focus) {
+    const patchIds = new Set();
+    const jackKeys = new Set();
+    const visitedInstruments = new Set();
+    if (!focus) return { patchIds, jackKeys, visitedInstruments, focusPatch: null, focusJack: null };
+
+    let focusPatch = null;
+    let focusJack = null;
+    const queue = [];
+
+    if (focus.type === 'patch') {
+      focusPatch = projectState.patches.find(item => item.id === focus.patchId) ?? null;
+      if (!focusPatch) return { patchIds, jackKeys, visitedInstruments, focusPatch: null, focusJack: null };
+      patchIds.add(focusPatch.id);
+      const fromKey = endpointKey(focusPatch.from);
+      const toKey = endpointKey(focusPatch.to);
+      jackKeys.add(fromKey);
+      jackKeys.add(toKey);
+      visitedInstruments.add(focusPatch.from.instrumentId);
+      visitedInstruments.add(focusPatch.to.instrumentId);
+      if (traceMode) queue.push(fromKey, toKey);
+    } else if (focus.type === 'jack' && focus.endpoint) {
+      focusJack = focus.endpoint;
+      const startKey = endpointKey(focus.endpoint);
+      jackKeys.add(startKey);
+      visitedInstruments.add(focus.endpoint.instrumentId);
+      queue.push(startKey);
+    }
+
+    if (traceMode && queue.length) {
+      const seen = new Set(queue);
+      while (queue.length) {
+        const key = queue.shift();
+        for (const bridged of internalTraceBridges.get(key) ?? []) {
+          if (!seen.has(bridged)) {
+            seen.add(bridged);
+            jackKeys.add(bridged);
+            queue.push(bridged);
+          }
+        }
+        for (const patch of projectState.patches) {
+          const fromKey = endpointKey(patch.from);
+          const toKey = endpointKey(patch.to);
+          if (fromKey === key || toKey === key) {
+            patchIds.add(patch.id);
+            visitedInstruments.add(patch.from.instrumentId);
+            visitedInstruments.add(patch.to.instrumentId);
+            if (!seen.has(fromKey)) { seen.add(fromKey); jackKeys.add(fromKey); queue.push(fromKey); }
+            if (!seen.has(toKey)) { seen.add(toKey); jackKeys.add(toKey); queue.push(toKey); }
+          }
+        }
+      }
+    }
+    return { patchIds, jackKeys, visitedInstruments, focusPatch, focusJack };
+  }
+
+  function applyTraceJackClasses(chain, stackedMap) {
+    const hasTraceChain = traceMode && Boolean(chain && (chain.focusJack || chain.focusPatch));
+    const hasHoverPatch = !traceMode && Boolean(chain?.focusPatch);
+    for (const jack of rack.querySelectorAll('.jack')) {
+      const key = endpointKey({ instrumentId: jack.dataset.instrumentId, jackId: jack.dataset.jackId });
+      const stackCount = stackedMap.get(key) ?? 0;
+      if (stackCount >= 2) jack.dataset.stackedCount = String(stackCount);
+      else delete jack.dataset.stackedCount;
+
+      const inChain = Boolean(chain?.jackKeys.has(key));
+      jack.classList.toggle('jack--traced', hasTraceChain && inChain);
+      jack.classList.toggle('jack--traced-dim', hasTraceChain && !inChain);
+      jack.classList.toggle('jack--cable-hover', hasHoverPatch && inChain);
+    }
+  }
+
+  function updateSignalTraceBar(chain, stackedMap) {
+    if (!signalTraceBar) return;
+    const stackedList = stackedInputEntries();
+    if (!traceMode && !chain?.focusPatch) {
+      signalTraceBar.hidden = true;
+      signalTraceBar.replaceChildren();
+      return;
+    }
+
+    signalTraceBar.hidden = false;
+    const route = document.createElement('span');
+    route.className = 'signal-trace-bar__route';
+    const meta = document.createElement('span');
+    meta.className = 'signal-trace-bar__meta';
+
+    if (chain?.focusPatch) {
+      const patch = chain.focusPatch;
+      const fromName = endpointDisplayName(patch.from);
+      const toName = endpointDisplayName(patch.to);
+      const strong = document.createElement('strong');
+      strong.textContent = `${fromName} -> ${toName}`;
+      route.append(document.createTextNode('Cable: '), strong);
+      const toCount = stackedMap.get(endpointKey(patch.to)) ?? 0;
+      if (toCount >= 2) {
+        const warn = document.createElement('span');
+        warn.className = 'signal-trace-bar__warn';
+        warn.textContent = `Stacked input (${toCount} cables summed in software; hardware needs a mixer) · Click cable to unplug`;
+        meta.append(warn);
+      } else {
+        meta.textContent = 'Click cable to unplug';
+      }
+    } else if (traceMode && chain?.focusJack) {
+      const jack = chain.focusJack;
+      const jackName = endpointDisplayName(jack);
+      const incoming = projectState.patches.filter(p => endpointsMatch(p.to, jack));
+      const outgoing = projectState.patches.filter(p => endpointsMatch(p.from, jack));
+      const strong = document.createElement('strong');
+      strong.textContent = jackName;
+      if (incoming.length) {
+        const sources = incoming.map(p => endpointDisplayName(p.from)).join(' + ');
+        route.append(strong, document.createTextNode(` <- ${sources}`));
+      } else if (outgoing.length) {
+        const dests = outgoing.map(p => endpointDisplayName(p.to)).join(', ');
+        route.append(strong, document.createTextNode(` -> ${dests}`));
+      } else {
+        route.append(strong, document.createTextNode(' (no patch cables connected)'));
+      }
+      const desc = signalFlowModel?.describeJack(jack.instrumentId, jack.jackId, projectState);
+      const note = desc?.lines?.[0] ?? '';
+      if (incoming.length >= 2) {
+        const warn = document.createElement('span');
+        warn.className = 'signal-trace-bar__warn';
+        warn.textContent = `${incoming.length} cables summed here (hardware needs a mixer)${note ? ` · ${note}` : ''}`;
+        meta.append(warn);
+      } else {
+        meta.textContent = note || (chain.patchIds.size ? `${chain.patchIds.size} connected cable${chain.patchIds.size === 1 ? '' : 's'} in chain` : 'Hover another jack to trace');
+      }
+    } else {
+      const count = projectState.patches.length;
+      const crossSynth = projectState.patches.filter(p => p.from.instrumentId !== p.to.instrumentId).length;
+      const strong = document.createElement('strong');
+      strong.textContent = 'Trace signal active';
+      route.append(strong, document.createTextNode(
+        count
+          ? ` · ${count} cable${count === 1 ? '' : 's'} (${crossSynth} cross-synth) · Hover any jack or cable to isolate its chain.`
+          : ' · No cables patched yet. Patch an output to an input to see directional flow.'
+      ));
+      if (stackedList.length) {
+        const warn = document.createElement('span');
+        warn.className = 'signal-trace-bar__warn';
+        const names = stackedList.map(entry => `${endpointDisplayName(entry.endpoint)} (${entry.patches.length})`).join(', ');
+        warn.textContent = `Stacked input: ${names}`;
+        meta.append(warn);
+      } else {
+        meta.textContent = 'Shift+T to turn off';
+      }
+    }
+
+    signalTraceBar.replaceChildren(route, meta);
+  }
+
   function drawCables() {
-    const bounds = rackShell.getBoundingClientRect();
-    cableLayer.setAttribute('viewBox', `0 0 ${bounds.width} ${bounds.height}`);
+    const shellBounds = rackShell.getBoundingClientRect();
+    const layerWidth = Math.max(shellBounds.width, rackShell.scrollWidth);
+    const layerHeight = Math.max(shellBounds.height, rackShell.scrollHeight);
+    cableLayer.style.width = `${layerWidth}px`;
+    cableLayer.style.height = `${layerHeight}px`;
+    cableLayer.setAttribute('viewBox', `0 0 ${layerWidth} ${layerHeight}`);
+    const bounds = cableLayer.getBoundingClientRect();
     cableLayer.replaceChildren();
-    wiringView?.draw(cableLayer, bounds, projectState);
+    wiringView?.draw(cableLayer, bounds, projectState, { previewTarget: previewInput ?? selectedInput });
+
+    const stackedMap = new Map();
+    for (const patch of projectState.patches) {
+      const key = endpointKey(patch.to);
+      stackedMap.set(key, (stackedMap.get(key) ?? 0) + 1);
+    }
+
+    const activeTraceFocus = hoveredTracePatchId
+      ? { type: 'patch', patchId: hoveredTracePatchId }
+      : (traceMode && hoveredTraceJack ? { type: 'jack', endpoint: hoveredTraceJack } : null);
+    const chain = computeTracedChain(activeTraceFocus);
+    const isolateChain = traceMode && Boolean(chain.focusJack || chain.focusPatch);
 
     // Jacks win over cables. Every jack is cut out of the cables' hit area, so a patched
     // socket can still be hovered, armed for another cable, or chosen as a destination;
@@ -2011,14 +2899,20 @@
       if (!from || !to) continue;
       const d = cableCurve(from, to);
       const color = cableColors[patch.colorIndex % cableColors.length];
+      const isStacked = (stackedMap.get(endpointKey(patch.to)) ?? 0) >= 2;
+      const isTraced = isolateChain && chain.patchIds.has(patch.id);
+      const isDimmed = isolateChain && !isTraced;
 
       const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       shadow.setAttribute('d', d);
-      shadow.setAttribute('class', 'cable cable--shadow');
+      shadow.setAttribute('class', `cable cable--shadow${isDimmed ? ' cable--dimmed' : ''}`);
 
       const visible = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       visible.setAttribute('d', d);
-      visible.setAttribute('class', 'cable cable--visible');
+      visible.setAttribute(
+        'class',
+        `cable cable--visible${isStacked && traceMode ? ' cable--stacked' : ''}${isTraced ? ' cable--traced' : ''}${isDimmed ? ' cable--dimmed' : ''}`
+      );
       visible.setAttribute('stroke', color);
 
       const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -2028,7 +2922,7 @@
       hit.setAttribute('clip-path', `url(#${hitClipId})`);
 
       const fromPlug = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      fromPlug.setAttribute('class', 'cable--plug');
+      fromPlug.setAttribute('class', `cable--plug${isDimmed ? ' cable--dimmed' : ''}`);
       fromPlug.setAttribute('cx', from.x);
       fromPlug.setAttribute('cy', from.y);
       fromPlug.setAttribute('r', '5');
@@ -2038,7 +2932,14 @@
       toPlug.setAttribute('cx', to.x);
       toPlug.setAttribute('cy', to.y);
 
-      cableLayer.append(shadow, hit, visible, fromPlug, toPlug);
+      if (traceMode) {
+        const flow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        flow.setAttribute('d', d);
+        flow.setAttribute('class', `cable cable--flow${isDimmed ? ' cable--dimmed' : ''}`);
+        cableLayer.append(shadow, hit, visible, flow, fromPlug, toPlug);
+      } else {
+        cableLayer.append(shadow, hit, visible, fromPlug, toPlug);
+      }
     }
 
     const ghost = ghostCableForCue();
@@ -2068,6 +2969,8 @@
         cableLayer.append(preview);
       }
     }
+    applyTraceJackClasses(chain, stackedMap);
+    updateSignalTraceBar(chain, stackedMap);
     updateTargetLocators();
   }
 
@@ -2112,9 +3015,12 @@
 
   function cancelPatchSelection(announce = true) {
     if (!selectedOutput && !selectedInput) return;
+    const armedEndpoint = selectedOutput ?? selectedInput;
+    const restoreFocus = Boolean(document.activeElement && patchAssist.contains(document.activeElement));
     clearPatchSelectionState();
     refreshSelection();
     scheduleCableDraw();
+    if (restoreFocus && armedEndpoint) jackElement(armedEndpoint)?.focus({ preventScroll: true });
     if (announce) setStatus('Cable selection cancelled.', 'normal');
   }
 
@@ -2133,10 +3039,12 @@
     }
     projectState.instruments[instrumentId].parameters[parameterId] = value;
     syncControlElement(control);
+    if (guidedProposal && !auditionState) syncGuidedControls({ commit: false });
     // The readout reports both reasons a routed sequencer can stay silent, so the EG
     // switch has to refresh it too, not just the rhythm assignments.
     if (instrumentId === 'subharmonicon' &&
-      (parameterId.startsWith('rhythm.') || parameterId === 'transport.eg')) {
+      (parameterId.startsWith('rhythm.') || parameterId === 'transport.eg' ||
+        parameterId.startsWith('osc1.sub-') || parameterId.startsWith('osc2.sub-'))) {
       updateRepeatHorizon();
     }
     scheduleAudioParameter(instrumentId, parameterId, value);
@@ -2164,7 +3072,8 @@
     // Every parameter write in the app reaches setParameterValue, and every deliberate
     // one is reported here, so this is the only hook undo needs for controls.
     if (applyingHistory) return;
-    clearVariationOffer();
+    markVariationOfferStale();
+    syncGuidedControls({ commit: true });
     editHistory = historyApi.record(editHistory, {
       kind: 'parameter',
       instrumentId,
@@ -2194,7 +3103,8 @@
 
   function recordCableChange(label, before) {
     if (applyingHistory) return;
-    clearVariationOffer();
+    markVariationOfferStale();
+    syncGuidedControls({ commit: true });
     editHistory = historyApi.record(editHistory, {
       kind: 'cables', label, before, after: projectState.patches, at: performance.now()
     });
@@ -2279,6 +3189,286 @@
     });
   }
 
+  const SNAPSHOT_STORAGE_KEY = 'moog-rack-snapshots-v1';
+  const PRACTICE_STORAGE_KEY = 'moog-rack-practice-v1';
+  const MAX_SAVED_SNAPSHOTS = 12;
+
+  function readPracticeProgress() {
+    try {
+      const raw = window.localStorage?.getItem(PRACTICE_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && Array.isArray(parsed.skills)) return parsed;
+    } catch {}
+    return { skills: [], maxCables: 0 };
+  }
+
+  function savePracticeProgress(progress) {
+    try {
+      window.localStorage?.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(progress));
+    } catch {}
+  }
+
+  function detectPracticeSkills() {
+    const progress = readPracticeProgress();
+    const skills = new Set(progress.skills ?? []);
+    const patches = projectState.patches ?? [];
+    const crossSynth = patches.filter(p => p.from.instrumentId !== p.to.instrumentId);
+    if (patches.length > (progress.maxCables ?? 0)) progress.maxCables = patches.length;
+    if (patches.some(p => /clock-in|tempo-in|advance-clock-in/.test(p.to.jackId))) skills.add('Clock distribution');
+    if (crossSynth.some(p => /cutoff-in|vcf-cutoff-in|vcf-mod-in|vcf-decay-in/.test(p.to.jackId))) skills.add('Cross-synth filter mod');
+    if (crossSynth.some(p => /vco-1-cv-in|vco-2-cv-in|vco-1-in|vco-2-in|vco-1v-oct-in/.test(p.to.jackId))) skills.add('Shared pitch CV');
+    const usesMultIn = patches.some(p => p.to.instrumentId === 'mother32' && p.to.jackId === 'mult-in');
+    const usesMultOut = patches.some(p => p.from.instrumentId === 'mother32' && (p.from.jackId === 'mult-1-out' || p.from.jackId === 'mult-2-out'));
+    if (usesMultIn && usesMultOut) skills.add('Mult splitting');
+    if ((projectState.instruments?.mother32?.parameters?.['lfo.lfo-rate'] ?? 0) > 0.72) skills.add('Audio-rate LFO');
+    const subParams = projectState.instruments?.subharmonicon?.parameters ?? {};
+    const subRouted = [0, 1, 2, 3].some(i => subParams[`rhythm.generator[${i}].assign.seq1`] || subParams[`rhythm.generator[${i}].assign.seq2`]);
+    if (subRouted && subParams['transport.eg']) skills.add('Subharmonicon polyrhythms');
+    if (stackedInputEntries().length) skills.add('Stacked CV');
+    if ((coachSessionModel?.completedExperiments?.length ?? 0) > 0) skills.add('Listening experiments');
+    progress.skills = [...skills];
+    savePracticeProgress(progress);
+    return progress;
+  }
+
+  function recapProgressKey() {
+    const progress = detectPracticeSkills();
+    const recipes = coachEngine.listRecipes(coachSessionModel);
+    const completedIds = recipes.filter(recipe => recipe.completed).map(recipe => recipe.id);
+    return `${progress.skills.length}:${completedIds.length}:${completedIds.join(',')}`;
+  }
+
+  function markRecapSeen() {
+    lastSeenRecapKey = recapProgressKey();
+    if (moreTabDot) moreTabDot.hidden = true;
+  }
+
+  function refreshMoreTabBadge() {
+    if (!moreTabDot) return;
+    const key = recapProgressKey();
+    if (!lastSeenRecapKey) {
+      lastSeenRecapKey = key;
+      return;
+    }
+    if (key !== lastSeenRecapKey && inspectorPanel?.dataset.activeTab !== 'more') {
+      moreTabDot.hidden = false;
+      moreTabDot.title = 'New progress in Session recap';
+    }
+  }
+
+  function formatRecapNotes() {
+    const progress = detectPracticeSkills();
+    const patches = projectState.patches ?? [];
+    const routes = patches.length
+      ? patches.map(p => `- ${endpointDisplayName(p.from)} -> ${endpointDisplayName(p.to)}`).join('\n')
+      : '- No cables patched';
+    const stemLines = ['dfam', 'mother32', 'subharmonicon'].map(id => {
+      const name = appData.specs[id]?.name ?? id;
+      const stem = liveAudioSnapshot.stems[id];
+      return `${name}: ${stem?.active ? `${Math.round(stem.smoothRmsDb)} dBFS` : 'idle'}`;
+    }).join(' | ');
+    const recipes = coachEngine.listRecipes(coachSessionModel);
+    const completedRecipes = recipes.filter(recipe => recipe.completed).length;
+    const totalRecipes = recipes.length;
+    const dateLabel = new Date().toLocaleString();
+    return [
+      `Moog Three-Tier Practice Session (${dateLabel})`,
+      `Recipes completed: ${completedRecipes}/${totalRecipes}`,
+      `Techniques practiced: ${progress.skills.length ? progress.skills.join(', ') : 'None recorded yet'}`,
+      `Live stem balance: ${stemLines}`,
+      `Active cables (${patches.length}):`,
+      routes
+    ].join('\n');
+  }
+
+  function renderSessionRecap() {
+    if (!recapSummary || !recapMeta || !recapSkills || !recapNext) return;
+    const progress = detectPracticeSkills();
+    const patches = projectState.patches ?? [];
+    const crossCount = patches.filter(p => p.from.instrumentId !== p.to.instrumentId).length;
+    const stacked = stackedInputEntries();
+    const recipes = coachEngine.listRecipes(coachSessionModel);
+    const completedCount = recipes.filter(recipe => recipe.completed).length;
+    const activeIds = ['dfam', 'mother32', 'subharmonicon'].filter(id => liveAudioSnapshot.stems[id]?.active);
+
+    if (patches.length) {
+      recapSummary.textContent = `${patches.length} active cable${patches.length === 1 ? '' : 's'} (${crossCount} cross-synth)` +
+        (stacked.length ? `, including ${stacked.length} stacked input` : '') +
+        (activeIds.length ? `, with ${activeIds.map(id => appData.specs[id]?.name ?? id).join(', ')} currently audible.` : '.');
+    } else if (activeIds.length) {
+      recapSummary.textContent = `${activeIds.map(id => appData.specs[id]?.name ?? id).join(', ')} currently audible with no patch cables connected yet.`;
+    } else {
+      recapSummary.textContent = 'Start playing or patching to build a live session recap.';
+    }
+
+    const audioRunning = audioContext?.state === 'running';
+    const mixNote = activeIds.length >= 2
+      ? (() => {
+        const vals = activeIds.map(id => liveAudioSnapshot.stems[id].smoothRmsDb);
+        const spread = Math.round(Math.max(...vals) - Math.min(...vals));
+        return `Live balance spread: ~${spread} dB.`;
+      })()
+      : audioRunning
+        ? (activeIds.length === 1
+          ? 'Bring in a second synth to measure live balance.'
+          : 'Play two or more synths to measure live balance.')
+        : 'Start audio to measure live three-synth balance.';
+    recapMeta.textContent = `Patch all three mastery: ${completedCount} of ${recipes.length} recipes completed. ${mixNote}`;
+
+    recapSkills.replaceChildren(...progress.skills.map(skill => {
+      const chip = document.createElement('span');
+      chip.className = 'recap-skill';
+      chip.textContent = skill;
+      return chip;
+    }));
+
+    const nextRecipe = recipes.find(recipe => !recipe.completed);
+    recapNext.replaceChildren();
+    if (nextRecipe) {
+      recapNext.hidden = false;
+      const line = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = 'Next focus: ';
+      line.append(strong, document.createTextNode(`Try "${nextRecipe.title}" to expand your three-synth routing.`));
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'analysis-insight__btn';
+      btn.textContent = `Start "${nextRecipe.title}"`;
+      btn.addEventListener('click', () => {
+        setInspectorTab('play');
+        const recipeDetails = document.querySelector('#recipeCard > details');
+        if (recipeDetails) recipeDetails.open = true;
+        document.querySelector(`#recipeList [data-recipe-id="${nextRecipe.id}"]`)?.click();
+      });
+      recapNext.append(line, btn);
+    } else if (recipes.length) {
+      recapNext.hidden = false;
+      const line = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = 'All guided recipes complete: ';
+      line.append(strong, document.createTextNode('Test a subtle patch difference in Listening experiment or save your own patch snapshot below.'));
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'analysis-insight__btn';
+      btn.textContent = 'Open Listening experiment';
+      btn.addEventListener('click', () => {
+        setInspectorTab('sound');
+        const expDetails = document.querySelector('#experimentCard > details');
+        if (expDetails) expDetails.open = true;
+      });
+      recapNext.append(line, btn);
+    } else {
+      recapNext.hidden = true;
+    }
+  }
+
+  function readSnapshots() {
+    try {
+      const raw = window.localStorage?.getItem(SNAPSHOT_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeSnapshots(list) {
+    try {
+      window.localStorage?.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_SAVED_SNAPSHOTS)));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function saveCurrentSnapshot(rawName) {
+    if (activeKnobDrag) {
+      setStatus('Release the knob before saving a snapshot.', 'warning');
+      return;
+    }
+    const existing = readSnapshots();
+    const cleanName = String(rawName ?? '').trim().slice(0, 60) || `Patch ${existing.length + 1}`;
+    const entry = {
+      id: `snap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      savedAt: new Date().toISOString(),
+      cableCount: projectState.patches.length,
+      state: clone(stateForSave())
+    };
+    const next = [entry, ...existing].slice(0, MAX_SAVED_SNAPSHOTS);
+    if (!writeSnapshots(next)) {
+      setStatus('Browser storage is full or blocked; could not save snapshot.', 'error');
+      return;
+    }
+    if (snapshotNameInput) snapshotNameInput.value = '';
+    renderSnapshots();
+    setStatus(`Saved snapshot "${cleanName}" (${entry.cableCount} cables).`, 'success');
+  }
+
+  function loadSavedSnapshot(snapshotId) {
+    if (activeKnobDrag) {
+      setStatus('Release the knob before loading a snapshot.', 'warning');
+      return;
+    }
+    const entry = readSnapshots().find(item => item.id === snapshotId);
+    if (!entry?.state) return;
+    let validated;
+    try {
+      validated = normalizeImportedState(clone(entry.state));
+    } catch (error) {
+      setStatus(`Could not load snapshot: ${error.message}`, 'error');
+      return;
+    }
+    const before = stateForSave();
+    const after = validated.state;
+    editHistory = historyApi.record(editHistory, {
+      kind: 'project', label: `Load snapshot: ${entry.name}`, before, after, at: performance.now()
+    });
+    applyState(after, `Loaded snapshot "${entry.name}".`, { clearHistory: false });
+    syncHistoryControls();
+    renderSessionRecap();
+  }
+
+  function deleteSavedSnapshot(snapshotId) {
+    const next = readSnapshots().filter(item => item.id !== snapshotId);
+    writeSnapshots(next);
+    renderSnapshots();
+    setStatus('Removed patch snapshot.', 'success');
+  }
+
+  function renderSnapshots() {
+    if (!snapshotList || !snapshotEmpty) return;
+    const snapshots = readSnapshots();
+    snapshotEmpty.hidden = snapshots.length > 0;
+    snapshotList.replaceChildren(...snapshots.map(entry => {
+      const li = document.createElement('li');
+      li.className = 'snapshot-item';
+      const info = document.createElement('div');
+      info.className = 'snapshot-item__info';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'snapshot-item__name';
+      nameEl.textContent = entry.name;
+      const metaEl = document.createElement('span');
+      metaEl.className = 'snapshot-item__meta';
+      const dateStr = entry.savedAt ? new Date(entry.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+      metaEl.textContent = `${entry.cableCount ?? 0} cable${entry.cableCount === 1 ? '' : 's'}${dateStr ? ` · ${dateStr}` : ''}`;
+      info.append(nameEl, metaEl);
+      const actions = document.createElement('div');
+      actions.className = 'snapshot-item__actions';
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.textContent = 'Load';
+      loadBtn.addEventListener('click', () => loadSavedSnapshot(entry.id));
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', () => deleteSavedSnapshot(entry.id));
+      actions.append(loadBtn, delBtn);
+      li.append(info, actions);
+      return li;
+    }));
+  }
+
   function returnToCheckpoint() {
     if (!keptCheckpoint) return;
     if (activeKnobDrag) {
@@ -2298,6 +3488,45 @@
     });
   }
 
+  function recallMarkerSettings(marker, take) {
+    if (!marker?.state) {
+      setStatus('This marker does not have a saved settings snapshot.', 'warning');
+      return;
+    }
+    if (activeKnobDrag) {
+      setStatus('Release the knob before recalling marker settings.', 'warning');
+      return;
+    }
+    let validated;
+    try {
+      validated = normalizeImportedState(clone(marker.state));
+    } catch (error) {
+      setStatus(`Could not recall marker settings: ${error.message}`, 'error');
+      return;
+    }
+    const before = stateForSave();
+    const after = validated.state;
+    const momentLabel = `${take?.name ?? 'Take'} · ${marker.label} (${recorderApi.formatLogTime(marker.seconds)})`;
+    editHistory = historyApi.record(editHistory, {
+      kind: 'project',
+      label: `Settings recall (${momentLabel})`,
+      before,
+      after,
+      at: performance.now()
+    });
+    applyState(
+      after,
+      `Settings recalled from ${momentLabel}. Restores controls, cables, and Mother-32 patterns via Undo; oscillator phase, envelopes, held notes, and delay memory are not reconstructed.`,
+      { clearHistory: false }
+    );
+    syncHistoryControls();
+    recordAction({
+      type: 'project',
+      title: 'Marker settings recalled',
+      message: `Recalled settings from ${momentLabel} (controls, cables, and Mother-32 patterns).`
+    });
+  }
+
   function stepHistory(direction) {
     // A knob drag tracks its own value from where it was grabbed, so it would overwrite
     // a restoration on the next pointer move and then record a change that spans it.
@@ -2314,7 +3543,8 @@
     applyHistoryEntry(step.entry, direction);
     syncHistoryControls();
     syncExperimentViewToProject();
-    clearVariationOffer();
+    markVariationOfferStale();
+    syncGuidedControls({ commit: true });
     const verb = direction === 'undo' ? 'Undid' : 'Redid';
     setStatus(`${verb} ${step.entry.label}.`, 'success');
     // A restoration is one semantic project change. It is not a replay of the gestures
@@ -2366,9 +3596,22 @@
     experimentSelect.value = experiment.id;
 
     experimentIntro.textContent = `${experiment.title}. ${experiment.summary}`;
-    experimentBlockers.replaceChildren(...experimentSetupBlockers.map(message => {
+    experimentBlockers.replaceChildren(...experimentSetupBlockers.map((entry, index) => {
       const item = document.createElement('li');
-      item.textContent = message;
+      const text = document.createElement('span');
+      text.textContent = typeof entry === 'string' ? entry : entry.message;
+      item.append(text);
+      const targets = typeof entry === 'string' ? [] : (entry.targets ?? []);
+      if (targets.length) {
+        const show = document.createElement('button');
+        show.type = 'button';
+        show.className = 'experiment-blocker__show';
+        show.dataset.blockerIndex = String(index);
+        show.textContent = targets.some(target => target.kind === 'audio')
+          ? 'Show Start Audio'
+          : 'Show on panel';
+        item.append(document.createTextNode(' '), show);
+      }
       return item;
     }));
     experimentStartButton.hidden = active;
@@ -2434,13 +3677,16 @@
   }
 
   function beginExperiment() {
+    openCardDisclosure(document.querySelector('#experimentCard'));
     const experiment = selectedExperiment();
     const result = experimentEngine.check(
       experiment.id,
       { instruments: projectState.instruments, patches: projectState.patches },
       experimentContext()
     );
-    experimentSetupBlockers = [...result.blockers];
+    experimentSetupBlockers = result.blockerItems
+      ? [...result.blockerItems]
+      : result.blockers.map(message => ({ message, targets: [] }));
     if (!result.ready) {
       activeExperiment = null;
       renderExperiment();
@@ -2520,21 +3766,25 @@
 
   function keepExperimentResult() {
     if (activeExperiment?.session.state !== 'reflecting') return;
+    const restoreFocus = document.activeElement === experimentKeepButton;
     if (activeExperiment.session.view !== 'changed') {
       applyExperimentSnapshot(activeExperiment.changed, 'Experiment: keep changed settings');
     }
     activeExperiment.session = experimentEngine.transition(activeExperiment.session, { type: 'keep' });
     renderExperiment();
+    if (restoreFocus) experimentStartButton.focus({ preventScroll: true });
     setStatus('Kept the changed experiment settings.', 'success');
     recordAction({ type: 'experiment-kept', experimentId: activeExperiment.experiment.id });
   }
 
   function restoreExperimentBaseline() {
     if (!experimentIsActive()) return;
+    const restoreFocus = document.activeElement === experimentRestoreButton;
     const changed = applyExperimentSnapshot(
       activeExperiment.baseline, 'Experiment: restore baseline');
     activeExperiment.session = experimentEngine.transition(activeExperiment.session, { type: 'restore' });
     renderExperiment();
+    if (restoreFocus) experimentStartButton.focus({ preventScroll: true });
     setStatus(changed
       ? 'Restored the experiment baseline. Undo recovers the settings you left.'
       : 'The experiment baseline was already restored.', 'success');
@@ -2567,26 +3817,285 @@
     }));
   }
 
+  function isGuidedChangeReached(change) {
+    const current = projectState.instruments[change.instrumentId]?.parameters?.[change.parameterId];
+    const definition = definitionFor(change.instrumentId, change.parameterId);
+    if (!Number.isFinite(current) || !Number.isFinite(change.to)) return false;
+    const tolerance = definition && (definition.kind === 'stepped' || definition.kind === 'toggle') ? 0.035 : 0.045;
+    return Math.abs(current - change.to) <= tolerance;
+  }
+
+  function isProposalCableConnected(cable) {
+    if (!cable) return false;
+    return projectState.patches.some(patch => (
+      endpointKey(patch.from) === endpointKey(cable.from) &&
+      endpointKey(patch.to) === endpointKey(cable.to)
+    ));
+  }
+
+  function clearGuidedPanelMarkers() {
+    for (const el of rack.querySelectorAll('.control--guide-target, .control--guide-done')) {
+      el.classList.remove('control--guide-target', 'control--guide-done');
+      el.style.removeProperty('--guide-target-angle');
+    }
+  }
+
+  function syncGuidedControls({ commit = false } = {}) {
+    clearGuidedPanelMarkers();
+    if (!guidedProposal) return;
+    let reachedCount = 0;
+    const totalCount = guidedProposal.changes.length + (guidedProposal.cable ? 1 : 0);
+    const card = intentProposals.querySelector(`.intent-proposal[data-proposal-id="${CSS.escape(guidedProposal.proposalId)}"]`);
+    guidedProposal.changes.forEach((change, index) => {
+      const reached = isGuidedChangeReached(change);
+      if (reached) reachedCount += 1;
+      const el = coachTargetElement({
+        kind: 'control',
+        instrumentId: change.instrumentId,
+        targetId: change.parameterId
+      });
+      if (el) {
+        el.style.setProperty('--guide-target-angle', `${-150 + change.to * 300}deg`);
+        el.classList.add(reached ? 'control--guide-done' : 'control--guide-target');
+      }
+      const line = card?.querySelector(`.intent-proposal__change[data-change-index="${index}"]`);
+      if (line) line.dataset.reached = String(reached);
+    });
+    if (guidedProposal.cable) {
+      const cableDone = isProposalCableConnected(guidedProposal.cable);
+      if (cableDone) reachedCount += 1;
+      const cableBtn = card?.querySelector('[data-connect-cable]');
+      if (cableBtn) {
+        cableBtn.disabled = cableDone;
+        cableBtn.textContent = cableDone ? 'Cable connected' : 'Connect cable';
+      }
+    }
+    const progressEl = card?.querySelector('.intent-proposal__guide-progress');
+    const allDone = totalCount > 0 && reachedCount >= totalCount;
+    if (!allDone) guidedProposal.completed = false;
+    if (progressEl) {
+      progressEl.hidden = false;
+      progressEl.dataset.complete = String(allDone);
+      progressEl.textContent = allDone
+        ? (commit || guidedProposal.completed
+          ? `All ${totalCount} targets reached by hand.`
+          : `On target (${totalCount} of ${totalCount}) · release knob to lock in.`)
+        : `Guided by hand: ${reachedCount} of ${totalCount} reached · turn the amber-marked knobs.`;
+    }
+    if (commit && allDone && !guidedProposal.completed) {
+      guidedProposal.completed = true;
+      setStatus(`Guided by hand complete: ${guidedProposal.title}.`, 'success');
+      if (audioRecorder.recording) {
+        audioRecorder.noteActivity({
+          kind: 'intent',
+          text: `Completed guided proposal by hand: ${guidedProposal.title}`
+        });
+      }
+    }
+  }
+
+  function stopGuidedProposal(silent = false) {
+    if (!guidedProposal) return;
+    guidedProposal = null;
+    clearGuidedPanelMarkers();
+    if (!silent) renderVariationOffer();
+  }
+
+  function toggleGuidedProposal(proposalId) {
+    if (guidedProposal?.proposalId === proposalId) {
+      stopGuidedProposal();
+      setStatus('Stopped guided hand-dial mode.', 'success');
+      return;
+    }
+    const proposal = variationOffer?.proposals.find(item => item.id === proposalId);
+    if (!proposal) return;
+    guidedProposal = {
+      intentId: variationOffer.intentId,
+      proposalId: proposal.id,
+      title: proposal.title,
+      changes: proposal.changes,
+      cable: proposal.cableSuggestion ?? null,
+      completed: false
+    };
+    renderVariationOffer();
+    const elements = proposal.changes.map(change => coachTargetElement({
+      kind: 'control',
+      instrumentId: change.instrumentId,
+      targetId: change.parameterId
+    })).filter(Boolean);
+    if (elements.length) {
+      revealElements(elements);
+      elements[0].querySelector('[role="slider"], button')?.focus({ preventScroll: true });
+    }
+    setStatus(`Guiding by hand: ${proposal.title}. Turn the amber-marked controls toward the target dots.`, 'success');
+    if (audioRecorder.recording) {
+      audioRecorder.noteActivity({
+        kind: 'intent',
+        text: `Started guided by hand: ${proposal.title}`
+      });
+    }
+  }
+
+  function stopAudition() {
+    if (!auditionState) return;
+    const { restore, button, title } = auditionState;
+    auditionState = null;
+    applyingHistory = true;
+    try {
+      for (const entry of restore) {
+        writeParameterById(entry.instrumentId, entry.parameterId, entry.before);
+      }
+    } finally {
+      applyingHistory = false;
+    }
+    if (button) {
+      button.setAttribute('aria-pressed', 'false');
+      button.textContent = 'Hold to audition';
+    }
+    syncGuidedControls();
+    setStatus(`Returned from audition (${title}).`, 'success');
+  }
+
+  function startAudition(proposalId, button) {
+    const proposal = variationOffer?.proposals.find(item => item.id === proposalId);
+    if (!proposal) return;
+    if (auditionState) stopAudition();
+    const restore = proposal.changes.map(change => ({
+      instrumentId: change.instrumentId,
+      parameterId: change.parameterId,
+      before: projectState.instruments[change.instrumentId].parameters[change.parameterId]
+    }));
+    applyingHistory = true;
+    try {
+      for (const change of proposal.changes) {
+        writeParameterById(change.instrumentId, change.parameterId, change.to);
+      }
+    } finally {
+      applyingHistory = false;
+    }
+    auditionState = { proposalId, button, restore, title: proposal.title };
+    if (button) {
+      button.setAttribute('aria-pressed', 'true');
+      button.textContent = 'Auditioning…';
+    }
+    const audioRunning = Boolean(audioContext && audioContext.state === 'running');
+    setStatus(audioRunning
+      ? `Auditioning ${proposal.title}. Release to return.`
+      : `Auditioning ${proposal.title} (start audio to hear it). Release to return.`, 'success');
+    if (audioRecorder.recording) {
+      audioRecorder.noteActivity({
+        kind: 'intent',
+        text: `Auditioned proposal: ${proposal.title}`
+      });
+    }
+  }
+
+  function matchingExperimentForProposal(proposal) {
+    const experiments = appData.experiments?.experiments ?? [];
+    if (!experiments.length || !proposal) return null;
+    for (const change of proposal.changes ?? []) {
+      const match = experiments.find(exp => (
+        exp.instrumentId === change.instrumentId &&
+        exp.target?.controlId === change.parameterId
+      ));
+      if (match) return match;
+    }
+    if (proposal.cableSuggestion) {
+      const { from, to } = proposal.cableSuggestion;
+      if (from.instrumentId === 'mother32' && /lfo/i.test(from.jackId) && to.instrumentId === 'dfam') {
+        const cross = experiments.find(exp => exp.id === 'cross-lfo-rate');
+        if (cross) return cross;
+      }
+    }
+    return null;
+  }
+
+  function attachCableSuggestions(offer, intentId, scope, seed) {
+    if (!intentIncludeCable?.checked || !offer?.proposals?.length) return offer;
+    const rawCandidates = coachEngine.suggestCables(coachModel, {
+      instruments: projectState.instruments,
+      patches: projectState.patches
+    });
+    const scoped = rawCandidates.filter(entry => (
+      scope === 'rack' ||
+      entry.cable.from.instrumentId === scope ||
+      entry.cable.to.instrumentId === scope
+    ));
+    if (!scoped.length) return offer;
+    const intentPatterns = {
+      'tighter-rhythm': /clk|clock|trig|vel|decay|rhythm|adv|gate|tempo/i,
+      'more-movement': /lfo|vcf|cutoff|pwm|eg|mod|freq|fm/i,
+      'gentler': /vcf|cutoff|vca|lfo|mix|eg/i,
+      'surprise': /.*/
+    };
+    const pattern = intentPatterns[intentId] ?? /.*/;
+    const preferred = scoped.filter(entry => pattern.test(`${entry.cable.from.jackId} ${entry.cable.to.jackId} ${entry.reason ?? ''}`));
+    const pool = preferred.length ? preferred : scoped;
+    const used = new Set();
+    const proposals = offer.proposals.map((proposal, index) => {
+      let chosen = null;
+      for (let offset = 0; offset < pool.length; offset += 1) {
+        const candidate = pool[(seed + index + offset) % pool.length];
+        const key = `${endpointKey(candidate.cable.from)}->${endpointKey(candidate.cable.to)}`;
+        if (!used.has(key)) {
+          used.add(key);
+          chosen = {
+            from: candidate.cable.from,
+            to: candidate.cable.to,
+            reason: candidate.reason || 'Suggested for this rack patch.'
+          };
+          break;
+        }
+      }
+      return chosen ? { ...proposal, cableSuggestion: chosen } : proposal;
+    });
+    return { ...offer, proposals };
+  }
+
   function clearVariationOffer() {
+    stopAudition();
+    stopGuidedProposal(true);
     if (!variationOffer) return;
     variationOffer = null;
     renderVariationOffer();
   }
 
+  function markVariationOfferStale() {
+    if (!variationOffer || variationOffer.stale) return;
+    variationOffer = { ...variationOffer, stale: true };
+    renderVariationOffer();
+  }
+
+  function runningInstrumentIds() {
+    const audioLive = audioContext?.state === 'running';
+    return ['dfam', 'mother32', 'subharmonicon'].filter(id =>
+      Boolean(coachTransport[id]?.running) || (audioLive && Boolean(liveAudioSnapshot.stems[id]?.active))
+    );
+  }
+
   function renderVariationOffer() {
     renderIntentControls();
     const offer = variationOffer;
+    const runningIds = new Set(runningInstrumentIds());
     intentProposals.replaceChildren(...(offer?.proposals ?? []).map(proposal => {
+      const isGuided = guidedProposal?.proposalId === proposal.id;
       const item = document.createElement('li');
       item.className = 'intent-proposal';
+      item.dataset.proposalId = proposal.id;
+      if (isGuided) item.dataset.guided = 'true';
       const title = document.createElement('h3');
       title.textContent = proposal.title;
-      const changes = proposal.changes.map(change => {
+      const changes = proposal.changes.map((change, index) => {
         const line = document.createElement('p');
         line.className = 'intent-proposal__change';
+        line.dataset.changeIndex = String(index);
+        if (isGuided) line.dataset.reached = String(isGuidedChangeReached(change));
         line.textContent = `${change.label}: ${change.fromText} → ${change.toText}`;
         return line;
       });
+      const progress = document.createElement('p');
+      progress.className = 'intent-proposal__guide-progress';
+      progress.hidden = !isGuided;
       const why = document.createElement('p');
       why.textContent = proposal.why;
       const listen = document.createElement('p');
@@ -2597,32 +4106,150 @@
       fit.textContent = `${proposal.routes}${proposal.because.length
         ? ` Offered because ${proposal.because.join(', and ')}.`
         : ''}`;
+      let stoppedNote = null;
+      if (runningIds.size > 0) {
+        const touchedInstruments = [...new Set(proposal.changes.map(change => change.instrumentId))];
+        const stoppedTouched = touchedInstruments.filter(id => !runningIds.has(id));
+        if (stoppedTouched.length === touchedInstruments.length && stoppedTouched.length > 0) {
+          stoppedNote = document.createElement('p');
+          stoppedNote.className = 'intent-proposal__stopped-note';
+          const names = stoppedTouched.map(id => appData.specs[id]?.name ?? id).join(', ');
+          stoppedNote.textContent = `Note: ${names} is currently stopped; start it to hear this change.`;
+        }
+      }
+      let cableBox = null;
+      if (proposal.cableSuggestion) {
+        const cable = proposal.cableSuggestion;
+        const alreadyPatched = isProposalCableConnected(cable);
+        cableBox = document.createElement('div');
+        cableBox.className = 'intent-proposal__cable';
+        const cableTitle = document.createElement('p');
+        cableTitle.className = 'intent-proposal__cable-title';
+        cableTitle.textContent = `Optional cable: ${endpointLabel(cable.from)} → ${endpointLabel(cable.to)}`;
+        const cableWhy = document.createElement('p');
+        cableWhy.textContent = cable.reason;
+        const cableActions = document.createElement('div');
+        cableActions.className = 'intent-proposal__cable-actions';
+        const showCable = document.createElement('button');
+        showCable.type = 'button';
+        showCable.dataset.showCable = proposal.id;
+        showCable.textContent = 'Show jacks';
+        const connectCable = document.createElement('button');
+        connectCable.type = 'button';
+        connectCable.dataset.connectCable = proposal.id;
+        connectCable.disabled = alreadyPatched;
+        connectCable.textContent = alreadyPatched ? 'Cable connected' : 'Connect cable';
+        cableActions.append(showCable, connectCable);
+        cableBox.append(cableTitle, cableWhy, cableActions);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'intent-proposal__actions';
+      const guide = document.createElement('button');
+      guide.type = 'button';
+      guide.className = 'intent-proposal__guide';
+      guide.dataset.guideProposal = proposal.id;
+      guide.setAttribute('aria-pressed', String(isGuided));
+      guide.textContent = isGuided ? 'Stop guiding' : 'Guide by hand';
+      const audition = document.createElement('button');
+      audition.type = 'button';
+      audition.className = 'intent-proposal__audition';
+      audition.dataset.auditionProposal = proposal.id;
+      audition.setAttribute('aria-pressed', 'false');
+      audition.textContent = 'Hold to audition';
       const apply = document.createElement('button');
       apply.type = 'button';
       apply.dataset.applyProposal = proposal.id;
       apply.textContent = 'Apply';
-      item.append(title, ...changes, why, listen, fit, apply);
+      const show = document.createElement('button');
+      show.type = 'button';
+      show.className = 'intent-proposal__show';
+      show.dataset.showProposal = proposal.id;
+      show.textContent = 'Show controls';
+      actions.append(guide, audition, apply, show);
+      const matchedExp = matchingExperimentForProposal(proposal);
+      let expButton = null;
+      if (matchedExp) {
+        expButton = document.createElement('button');
+        expButton.type = 'button';
+        expButton.className = 'intent-proposal__experiment';
+        expButton.dataset.launchExperiment = matchedExp.id;
+        expButton.textContent = `Listening experiment: ${matchedExp.title}`;
+      }
+      item.append(title, ...changes, progress, why, listen, fit);
+      if (stoppedNote) item.append(stoppedNote);
+      if (cableBox) item.append(cableBox);
+      item.append(actions);
+      if (expButton) item.append(expButton);
       return item;
     }));
+    syncGuidedControls({ commit: false });
+    if (intentAudioNote) {
+      if (offer && offer.proposals.length && runningIds.size === 0) {
+        intentAudioNote.hidden = false;
+        intentAudioNote.replaceChildren();
+        const msg = document.createElement('p');
+        msg.textContent = 'All three synths are stopped right now, so these adjustments will not be audible yet. Start a sequencer or open Patch all three to get a groove running first.';
+        const openRecipes = document.createElement('button');
+        openRecipes.type = 'button';
+        openRecipes.textContent = 'Open Patch all three';
+        openRecipes.addEventListener('click', () => {
+          const card = document.querySelector('#recipeCard');
+          openCardDisclosure(card);
+          card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+        intentAudioNote.append(msg, openRecipes);
+      } else {
+        intentAudioNote.hidden = true;
+        intentAudioNote.replaceChildren();
+      }
+    }
     if (!offer) {
       intentStatus.value = '';
+      if (intentRefreshBtn) {
+        intentRefreshBtn.hidden = true;
+        delete intentRefreshBtn.dataset.refreshIntent;
+      }
       return;
     }
-    intentStatus.value = offer.proposals.length
-      ? `${offer.label} · seed ${offer.seed}. Nothing has changed yet; press the same button again for another draw.`
-      : offer.explanation;
+    const isStale = Boolean(offer.stale && offer.proposals.length);
+    if (intentRefreshBtn) {
+      intentRefreshBtn.hidden = !isStale;
+      if (isStale) intentRefreshBtn.dataset.refreshIntent = offer.intentId;
+      else delete intentRefreshBtn.dataset.refreshIntent;
+    }
+    intentStatus.value = isStale
+      ? `Settings changed since this draw (${offer.label} · seed ${offer.seed}). Refresh for updated values, or apply these targets directly.`
+      : (offer.proposals.length
+        ? `${offer.label} · seed ${offer.seed}. Nothing has changed yet; press the same button again for another draw.`
+        : offer.explanation);
   }
 
   function offerVariations(intentId) {
-    const offer = variationEngine.propose({
+    stopAudition();
+    stopGuidedProposal(true);
+    openCardDisclosure(document.querySelector('#intentCard'));
+    const seed = variationSeed++;
+    const rawOffer = variationEngine.propose({
       intentId,
       rack: { instruments: projectState.instruments, patches: projectState.patches },
       locks: [...variationLocks],
       scope: intentScope.value,
       // A fresh draw each time it is asked for, and the seed is shown so the same
       // proposals can be asked for again.
-      seed: variationSeed++
+      seed
     });
+    const runningIds = new Set(runningInstrumentIds());
+    const sortedRaw = (intentScope.value === 'rack' && runningIds.size > 0 && runningIds.size < 3 && rawOffer.proposals.length > 1)
+      ? {
+        ...rawOffer,
+        proposals: [...rawOffer.proposals].sort((left, right) => {
+          const leftRunning = left.changes.some(change => runningIds.has(change.instrumentId)) ? 0 : 1;
+          const rightRunning = right.changes.some(change => runningIds.has(change.instrumentId)) ? 0 : 1;
+          return leftRunning - rightRunning;
+        })
+      }
+      : rawOffer;
+    const offer = attachCableSuggestions(sortedRaw, intentId, intentScope.value, seed);
     variationOffer = offer;
     renderVariationOffer();
     setStatus(offer.proposals.length
@@ -2632,6 +4259,8 @@
   }
 
   function applyVariation(proposalId) {
+    stopAudition();
+    stopGuidedProposal(true);
     const proposal = variationOffer?.proposals.find(item => item.id === proposalId);
     if (!proposal) return;
     const values = proposal.changes.map(change => ({
@@ -2713,13 +4342,64 @@
   function knobGestureHint(precision) {
     if (!precision) {
       return 'Drag ↕ to set · move aside while dragging for finer steps · ' +
-        'scroll ± 1 step · double-click to type · Alt-click to reset';
+        'Alt/Shift+scroll ± 1 step · double-click to type · Alt-click to reset';
     }
     return `${precision.tier}${precision.shiftHeld ? ' + Shift' : ''} · ` +
       `full sweep ≈ ${Math.round(precision.travelPx)}px · ` +
       (precision.reach > 0.9
         ? 'back towards the knob for coarse'
         : 'move further from the knob for finer');
+  }
+
+  function knobDirectionGuide(instrumentId, parameterId) {
+    const exact = {
+      'vcf.cutoff': ['darker, muffled', 'brighter, open'],
+      'vcf.resonance': ['smooth, flat', 'sharper peak / self-oscillates'],
+      'vcf.vcf-decay': ['tight, plucky', 'longer filter tail'],
+      'vcf.vcf-attack': ['instant snap', 'slower filter swell'],
+      'vcf.vcf-eg-amount': ['closes filter on hit', 'opens filter on hit'],
+      'vcf.vcf-eg-amt': ['closes filter on hit', 'opens filter on hit'],
+      'vcf.vcf-mod-amount': ['steady cutoff', 'deeper filter sweep'],
+      'vcf.noise-vcf-mod': ['clean filter', 'grittier noise-modulated cutoff'],
+      'vca.volume': ['quieter / silent', 'louder'],
+      'out.volume': ['quieter / silent', 'louder'],
+      'vca.vca-decay': ['short, percussive', 'longer ring-out'],
+      'eg.decay': ['short, percussive', 'longer ring-out'],
+      'vca.vca-attack': ['sharp attack', 'soft fade-in'],
+      'eg.attack': ['sharp attack', 'soft fade-in'],
+      'vco.vco-decay': ['fast pitch snap', 'slower pitch drop'],
+      'vco.vco-1-frequency': ['lower pitch', 'higher pitch'],
+      'vco.vco-2-frequency': ['lower pitch', 'higher pitch'],
+      'vco.frequency': ['lower pitch', 'higher pitch'],
+      'osc1.vco-1-freq': ['lower pitch', 'higher pitch'],
+      'osc2.vco-2-freq': ['lower pitch', 'higher pitch'],
+      'osc1.sub-1-freq-vco-1': ['lower subharmonic', 'higher subharmonic'],
+      'osc1.sub-2-freq-vco-1': ['lower subharmonic', 'higher subharmonic'],
+      'osc2.sub-1-freq-vco-2': ['lower subharmonic', 'higher subharmonic'],
+      'osc2.sub-2-freq-vco-2': ['lower subharmonic', 'higher subharmonic'],
+      'vco.vco-1-eg-amount': ['pitch dips down on hit', 'pitch snaps up on hit'],
+      'vco.vco-2-eg-amount': ['pitch dips down on hit', 'pitch snaps up on hit'],
+      'vco.vco1-to-vco2-fm-amount': ['pure VCO 2 tone', 'metallic FM grit'],
+      'vco.pulse-width': ['narrower, nasal pulse', 'wider, fuller pulse'],
+      'vco.vco-mod-amount': ['steady pitch / PW', 'deeper vibrato or PWM'],
+      'kb.glide': ['instant note jumps', 'slower portamento slide'],
+      'mixer.noise-ext-level': ['less noise / ext audio', 'more noise / ext audio'],
+      'mixer.mix': ['more VCO', 'more noise / ext audio'],
+      'util.vc-mix': ['more Mix 1', 'more Mix 2'],
+      'seq.tempo': ['slower pulse', 'faster pulse'],
+      'rhythm.tempo': ['slower pulse', 'faster pulse'],
+      'seq.tempo-gate-length': ['slower / shorter gate', 'faster / longer gate'],
+      'seq.swing': ['straight timing', 'more swing groove'],
+      'lfo.lfo-rate': ['slower modulation', 'faster (up to audio-rate)']
+    };
+    if (exact[parameterId]) return { down: exact[parameterId][0], up: exact[parameterId][1] };
+    if (parameterId.startsWith('mixer.')) return { down: 'less in mix', up: 'more in mix' };
+    if (parameterId.startsWith('rhythm.generator[')) return { down: 'rarer hits (wider division)', up: 'denser hits (tighter division)' };
+    if (parameterId.startsWith('seq.pitch[') || parameterId.startsWith('seq.seq1.step[') || parameterId.startsWith('seq.seq2.step[')) {
+      return { down: 'lower step note', up: 'higher step note' };
+    }
+    if (parameterId.startsWith('seq.velocity[')) return { down: 'softer hit / darker filter', up: 'harder accent' };
+    return { down: 'lower', up: 'higher' };
   }
 
   function showKnobPopover(control, clientX = null, clientY = null, drag = null) {
@@ -2745,6 +4425,14 @@
         }% of sweep)`
       : '';
     knobPopoverDelta.hidden = !moved;
+    const guide = knobDirectionGuide(instrumentId, parameterId);
+    const downSpan = document.createElement('span');
+    downSpan.className = `knob-popover__dir${moved && value < startValue ? ' knob-popover__dir--active' : ''}`;
+    downSpan.textContent = `⟲ ${guide.down}`;
+    const upSpan = document.createElement('span');
+    upSpan.className = `knob-popover__dir${moved && value > startValue ? ' knob-popover__dir--active' : ''}`;
+    upSpan.textContent = `⟳ ${guide.up}`;
+    knobPopoverDirection.replaceChildren(downSpan, upSpan);
     const precision = drag?.precision ?? null;
     knobPopoverMeter.hidden = !precision;
     if (precision) {
@@ -2759,14 +4447,20 @@
       : controlBounds.left + controlBounds.width / 2;
     const anchorY = Number.isFinite(clientY) ? clientY : controlBounds.top;
     const popoverBounds = knobPopover.getBoundingClientRect();
-    const left = Math.max(8, Math.min(
-      window.innerWidth - popoverBounds.width - 8,
-      anchorX + 12
-    ));
-    const top = Math.max(8, Math.min(
-      window.innerHeight - popoverBounds.height - 8,
-      anchorY - popoverBounds.height - 12
-    ));
+    const inspectorBounds = inspectorPanel && !inspectorPanel.hidden
+      ? inspectorPanel.getBoundingClientRect()
+      : null;
+    const rightLimit = inspectorBounds && inspectorBounds.left > 240
+      ? inspectorBounds.left - 12
+      : window.innerWidth - 8;
+    const preferredRight = anchorX + 14;
+    const left = preferredRight + popoverBounds.width <= rightLimit
+      ? Math.max(8, preferredRight)
+      : Math.max(8, Math.min(rightLimit - popoverBounds.width, anchorX - popoverBounds.width - 14));
+    const aboveTop = anchorY - popoverBounds.height - 14;
+    const top = aboveTop >= 84
+      ? aboveTop
+      : Math.min(window.innerHeight - popoverBounds.height - 8, anchorY + 18);
     knobPopover.style.left = `${left}px`;
     knobPopover.style.top = `${top}px`;
   }
@@ -2997,7 +4691,7 @@
       // A restoration moves settings too, and the audio captures it. Log it with the
       // move it reversed and the state it left behind, so the log does not go quiet
       // while the recording changes.
-      if (['Undo', 'Redo', 'Variation applied', 'Checkpoint returned'].includes(action.title)) {
+      if (['Undo', 'Redo', 'Variation applied', 'Checkpoint returned', 'Marker settings recalled', 'Rack tools'].includes(action.title)) {
         return { type: 'project', text: action.message, state: stateForSave() };
       }
     }
@@ -3479,6 +5173,189 @@
     }
   }
 
+  function sendMother32PitchBend(octaves) {
+    const node = audioInstrumentNodes.mother32;
+    if (!audioContext || audioContext.state !== 'running' || !node) return;
+    const frame = Math.ceil(audioContext.currentTime * audioContext.sampleRate) +
+      audioBlockSizes.mother32;
+    node.port.postMessage({ type: 'pitch-bend', octaves, frame });
+  }
+
+  function applyMidiTransport(kind) {
+    if (audioContext?.state !== 'running') return;
+    const target = midiTargetSelect?.value ?? 'both';
+    const allowMother32 = target === 'both' || target === 'mother32';
+    const allowSubharmonicon = target === 'both' || target === 'subharmonicon';
+    if (kind === 'midi-start') {
+      midiClockLastMs = null;
+      midiClockIntervals = [];
+      midiClockTickCount = 0;
+      if (allowMother32) {
+        scheduleAudioParameter('mother32', 'seq.reset-accent', 1);
+        if (!coachTransport.mother32?.running) scheduleAudioParameter('mother32', 'seq.run-stop-rec', 1);
+      }
+      if (allowSubharmonicon) {
+        scheduleAudioTap('subharmonicon', 'transport.reset');
+        if (!coachTransport.subharmonicon?.running) scheduleAudioParameter('subharmonicon', 'transport.play', 1);
+      }
+      return;
+    }
+    if (kind === 'midi-continue') {
+      if (allowMother32 && !coachTransport.mother32?.running) {
+        scheduleAudioParameter('mother32', 'seq.run-stop-rec', 1);
+      }
+      if (allowSubharmonicon && !coachTransport.subharmonicon?.running) {
+        scheduleAudioParameter('subharmonicon', 'transport.play', 1);
+      }
+      return;
+    }
+    if (kind === 'midi-stop') {
+      midiClockLastMs = null;
+      midiClockIntervals = [];
+      midiClockTickCount = 0;
+      if (allowMother32 && coachTransport.mother32?.running) {
+        scheduleAudioParameter('mother32', 'seq.run-stop-rec', 1);
+      }
+      if (allowSubharmonicon && coachTransport.subharmonicon?.running) {
+        scheduleAudioParameter('subharmonicon', 'transport.play', 1);
+      }
+    }
+  }
+
+  function applyMidiClockTick(timestampMs) {
+    const now = Number.isFinite(timestampMs) ? timestampMs : performance.now();
+    if (midiClockLastMs !== null) {
+      const delta = now - midiClockLastMs;
+      if (delta > 2 && delta < 250) {
+        midiClockIntervals.push(delta);
+        if (midiClockIntervals.length > 24) midiClockIntervals.shift();
+      }
+    }
+    midiClockLastMs = now;
+    midiClockTickCount += 1;
+    if (midiClockTickCount % 6 !== 0) return;
+    const bpm = rackToolsApi.midiClockBpm(midiClockIntervals);
+    if (!bpm) return;
+    const target = midiTargetSelect?.value ?? 'both';
+    if (target === 'both' || target === 'mother32') {
+      const def = definitionFor('mother32', 'seq.tempo-gate-length');
+      const norm = def ? plainToNormalizedValue(def, bpm) : null;
+      if (norm !== null) writeParameterById('mother32', 'seq.tempo-gate-length', norm);
+    }
+    if (target === 'both' || target === 'subharmonicon') {
+      const def = definitionFor('subharmonicon', 'rhythm.tempo');
+      const norm = def ? plainToNormalizedValue(def, bpm) : null;
+      if (norm !== null) writeParameterById('subharmonicon', 'rhythm.tempo', norm);
+    }
+  }
+
+  function handleMidiMessage(event) {
+    const mapped = rackToolsApi.mapMidiMessage(event.data, {
+      lastPortamentoTime: lastMidiPortamentoTime,
+      channel: midiChannelSelect?.value ?? 'all',
+      target: midiTargetSelect?.value ?? 'both'
+    });
+    if (!mapped) return;
+    if (mapped.type === 'midi-clock') {
+      applyMidiClockTick(event.timeStamp);
+      return;
+    }
+    if (mapped.type === 'midi-start' || mapped.type === 'midi-continue' || mapped.type === 'midi-stop') {
+      applyMidiTransport(mapped.type);
+      return;
+    }
+    if (mapped.type === 'pitch-bend' && mapped.instrumentId === 'mother32') {
+      sendMother32PitchBend(mapped.octaves);
+      return;
+    }
+    if (mapped.type === 'note-on') {
+      const action = rack.querySelector(
+        `.control[data-instrument-id="mother32"][data-parameter-id="${mapped.padId}"] .control__action`
+      );
+      if (action) holdKeyboardPad(action, `midi:${mapped.note}`);
+      return;
+    }
+    if (mapped.type === 'note-off') {
+      releaseKeyboardPad(`midi:${mapped.note}`);
+      return;
+    }
+    if (mapped.type === 'parameter') {
+      if (mapped.cc === 5 && mapped.value > 0) {
+        lastMidiPortamentoTime = mapped.value;
+      }
+      writeParameterById(mapped.instrumentId, mapped.parameterId, mapped.value);
+      return;
+    }
+    if (mapped.type === 'program-change' && mapped.instrumentId === 'mother32') {
+      const bank = projectState.instruments.mother32.patternBank;
+      if (!bank || bank.selected === mapped.patternIndex) return;
+      bank.selected = mapped.patternIndex;
+      patternEditor?.refresh();
+      syncAudioPattern(true);
+      setStatus(`MIDI Program Change selected Mother-32 pattern ${mapped.patternIndex + 1}.`, 'success');
+    }
+  }
+
+  function attachMidiInputs() {
+    if (!midiAccess) return;
+    let count = 0;
+    for (const input of midiAccess.inputs.values()) {
+      input.onmidimessage = handleMidiMessage;
+      count += 1;
+    }
+    if (midiButton) {
+      midiButton.setAttribute('aria-pressed', 'true');
+      midiButton.textContent = count > 0 ? `MIDI (${count})` : 'Disconnect MIDI';
+    }
+  }
+
+  function disconnectMidi() {
+    if (midiAccess) {
+      for (const input of midiAccess.inputs.values()) input.onmidimessage = null;
+      midiAccess.onstatechange = null;
+    }
+    for (const token of [...activeKeyboardPads.keys()]) {
+      if (token.startsWith('midi:')) releaseKeyboardPad(token);
+    }
+    sendMother32PitchBend(0);
+    midiClockLastMs = null;
+    midiClockIntervals = [];
+    midiClockTickCount = 0;
+    midiConnected = false;
+    if (midiTargetSelect) midiTargetSelect.hidden = true;
+    if (midiChannelSelect) midiChannelSelect.hidden = true;
+    if (midiButton) {
+      midiButton.setAttribute('aria-pressed', 'false');
+      midiButton.textContent = 'Connect MIDI';
+    }
+    setStatus('MIDI input disconnected.', 'normal');
+  }
+
+  async function toggleMidi() {
+    if (midiConnected) {
+      disconnectMidi();
+      return;
+    }
+    if (typeof navigator.requestMIDIAccess !== 'function') {
+      setStatus('Web MIDI is not supported in this browser.', 'warning');
+      return;
+    }
+    try {
+      midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+      midiConnected = true;
+      if (midiTargetSelect) midiTargetSelect.hidden = false;
+      if (midiChannelSelect) midiChannelSelect.hidden = false;
+      midiAccess.onstatechange = attachMidiInputs;
+      attachMidiInputs();
+      const count = midiAccess.inputs.size;
+      setStatus(count > 0
+        ? `MIDI connected (${count} input${count === 1 ? '' : 's'}): Mother-32 notes, Pitch Bend, CC 5/64/65/74, Program Change 1-64, Clock/Transport; Subharmonicon CC 4/23/24/28/29 and 103-106.`
+        : 'MIDI connected with no active inputs detected yet. Plug in a controller to play Mother-32 or modulate Subharmonicon.', 'success');
+    } catch (error) {
+      setStatus(`MIDI access failed: ${error.message}`, 'error');
+    }
+  }
+
   async function toggleAudio() {
     if (audioTransitionPending) return;
     audioTransitionPending = true;
@@ -3496,7 +5373,7 @@
   async function changeAudioState() {
     if (audioContext) {
       if (audioContext.state === 'running') {
-        await audioRecorder.stop('interrupted');
+        await audioRecorder.stop('stopped');
         releasePerformanceHolds();
         await audioContext.suspend();
         audioStatus.textContent = 'Audio suspended';
@@ -3509,13 +5386,14 @@
       } else {
         await audioContext.resume();
         syncAudioParameters();
-        audioStatus.textContent = `Audio running · ${audioContext.sampleRate} Hz`;
+        audioStatus.textContent = `Audio running · ${Math.round(audioContext.sampleRate / 1000)} kHz`;
         startAudioButton.textContent = 'Pause Audio';
         recordAction({
           type: 'audio', state: 'running',
           message: `Audio resumed at ${audioContext.sampleRate} Hz.`
         });
       }
+      if (inspectorPanel?.dataset.activeTab === 'more') renderSessionRecap();
       return;
     }
 
@@ -3651,8 +5529,9 @@
           audioBlockSizes[instrumentId] = event.data.blockSize;
           audioReadyInstruments.add(instrumentId);
           audioStatus.textContent = audioReadyInstruments.size === liveInstrumentIds.length
-            ? `${liveRackLabel} live · ${event.data.sampleRate} Hz`
-            : `${name} live · waiting for rack`;
+            ? `Audio live · ${Math.round(event.data.sampleRate / 1000)} kHz`
+            : `${name} live · loading…`;
+          if (inspectorPanel?.dataset.activeTab === 'more') renderSessionRecap();
         };
         const destinationGain = context.createGain();
         destinationGain.gain.value = audioRuntime.browserOutputGain;
@@ -3671,7 +5550,9 @@
       await context.resume();
       syncAudioParameters();
       startAudioButton.textContent = 'Pause Audio';
-      audioStatus.textContent = `${liveRackLabel} loading · ${context.sampleRate} Hz`;
+      if (audioReadyInstruments.size < liveInstrumentIds.length) {
+        audioStatus.textContent = `Audio loading · ${Math.round(context.sampleRate / 1000)} kHz`;
+      }
       setStatus(`Local ${loadedModuleKind} three-instrument AudioWorklet rack started. All models remain provisional-unmeasured.`, 'success');
       recordAction({
         type: 'audio', state: 'running',
@@ -3807,6 +5688,10 @@
         instrumentId: jack.dataset.instrumentId,
         jackId: jack.dataset.jackId
       };
+      if (traceMode && !endpointsMatch(hoveredTraceJack, endpoint)) {
+        hoveredTraceJack = endpoint;
+        scheduleCableDraw();
+      }
       if (selectedOutput && jack.dataset.direction === 'in') {
         previewInput = endpoint;
         refreshSelection();
@@ -3827,6 +5712,10 @@
       instrumentId: jack.dataset.instrumentId,
       jackId: jack.dataset.jackId
     };
+    if (traceMode && !endpointsMatch(hoveredTraceJack, endpoint)) {
+      hoveredTraceJack = endpoint;
+      scheduleCableDraw();
+    }
     if (selectedOutput && jack.dataset.direction === 'in' &&
       !endpointsMatch(previewInput, endpoint)) {
       previewInput = endpoint;
@@ -3841,9 +5730,25 @@
     showHintForJack(endpoint);
   });
 
+  rack.addEventListener('pointerout', event => {
+    if (!traceMode || !hoveredTraceJack) return;
+    const jack = event.target.closest('.jack');
+    const nextJack = event.relatedTarget?.closest?.('.jack');
+    if (jack && nextJack !== jack) {
+      hoveredTraceJack = null;
+      scheduleCableDraw();
+    }
+  });
+
   rack.addEventListener('focusout', event => {
     if (event.target.matches('.control__knob') && !activeKnobDrag) hideKnobPopover();
     const jack = event.target.closest('.jack');
+    if (traceMode && jack && !jack.contains(event.relatedTarget) && hoveredTraceJack &&
+      jack.dataset.instrumentId === hoveredTraceJack.instrumentId &&
+      jack.dataset.jackId === hoveredTraceJack.jackId) {
+      hoveredTraceJack = null;
+      scheduleCableDraw();
+    }
     const previewed = previewInput ?? previewOutput;
     if (jack && !jack.contains(event.relatedTarget) && previewed &&
       jack.dataset.instrumentId === previewed.instrumentId &&
@@ -3857,7 +5762,7 @@
 
   rack.addEventListener('wheel', event => {
     const knob = event.target.closest('.control__knob');
-    if (!knob || event.deltaY === 0) return;
+    if (!knob || event.deltaY === 0 || !(event.altKey || event.shiftKey)) return;
     event.preventDefault();
     const control = knob.closest('.control[data-parameter-id]');
     const before = projectState.instruments[control.dataset.instrumentId]
@@ -4018,9 +5923,102 @@
     if (button) handleJackClick(button);
   });
 
+  traceBtn?.addEventListener('click', () => setTraceMode(!traceMode));
+
+  inspectorTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => setInspectorTab(tab.dataset.inspectorTab));
+    tab.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      const delta = event.key === 'ArrowRight' ? 1 : -1;
+      const next = inspectorTabs[(index + delta + inspectorTabs.length) % inspectorTabs.length];
+      next?.focus();
+      if (next) setInspectorTab(next.dataset.inspectorTab);
+    });
+  });
+
+  statusStemPills?.addEventListener('click', event => {
+    const pill = event.target.closest('.status-stem[data-stem]');
+    if (!pill) return;
+    jumpToSection(pill.dataset.stem);
+    selectAnalysisSourceById(pill.dataset.stem);
+  });
+
+  const playAccordions = ['#intentCard > details', '#recipeCard > details']
+    .map(selector => document.querySelector(selector))
+    .filter(Boolean);
+  for (const details of playAccordions) {
+    details.addEventListener('toggle', () => {
+      if (!details.open) return;
+      for (const other of playAccordions) {
+        if (other !== details && other.open) other.open = false;
+      }
+    });
+  }
+
+  refreshRecapBtn?.addEventListener('click', () => renderSessionRecap());
+  copyRecapBtn?.addEventListener('click', async () => {
+    const text = formatRecapNotes();
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('Copied session recap notes to clipboard.', 'success');
+    } catch {
+      setStatus('Clipboard access blocked in this tab.', 'warning');
+    }
+  });
+  snapshotForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    saveCurrentSnapshot(snapshotNameInput?.value ?? '');
+  });
+  saveSnapshotMenuBtn?.addEventListener('click', () => {
+    if (projectMenu) projectMenu.open = false;
+    setInspectorTab('more');
+    const snapDetails = document.querySelector('#snapshotCard > details');
+    if (snapDetails) snapDetails.open = true;
+    snapshotNameInput?.focus();
+  });
+  renderSessionRecap();
+  renderSnapshots();
+
+  document.addEventListener('pointerdown', event => {
+    const details = document.querySelector('#audioRecorder [data-details]');
+    if (details?.open && !event.target.closest('#audioRecorder')) {
+      details.open = false;
+    }
+  });
+
+  analysisStemMeters?.addEventListener('click', event => {
+    const stemBtn = event.target.closest('.analysis-stem[data-stem]');
+    if (!stemBtn) return;
+    selectAnalysisSourceById(stemBtn.dataset.stem);
+  });
+
+  cableLayer.addEventListener('pointerover', event => {
+    const patchId = event.target?.dataset?.patchId;
+    if (!patchId || hoveredTracePatchId === patchId) return;
+    hoveredTracePatchId = patchId;
+    scheduleCableDraw();
+  });
+
+  cableLayer.addEventListener('pointerout', event => {
+    if (!hoveredTracePatchId) return;
+    const nextPatchId = event.relatedTarget?.dataset?.patchId;
+    if (nextPatchId === hoveredTracePatchId) return;
+    hoveredTracePatchId = null;
+    scheduleCableDraw();
+  });
+
+  rackShell.addEventListener('pointerleave', () => {
+    if (!hoveredTracePatchId && !hoveredTraceJack) return;
+    hoveredTracePatchId = null;
+    hoveredTraceJack = null;
+    scheduleCableDraw();
+  });
+
   cableLayer.addEventListener('click', event => {
     const patchId = event.target.dataset.patchId;
     if (!patchId) return;
+    if (hoveredTracePatchId === patchId) hoveredTracePatchId = null;
     const removedPatch = projectState.patches.find(patch => patch.id === patchId);
     const cablesBefore = projectState.patches.map(patch => ({ ...patch }));
     projectState.patches = projectState.patches.filter(patch => patch.id !== patchId);
@@ -4050,7 +6048,10 @@
   document.querySelector('#loadBtn').addEventListener('click', loadLocal);
   document.querySelector('#exportBtn').addEventListener('click', exportProject);
   document.querySelector('#importBtn').addEventListener('click', () => importInput.click());
-  dismissHintButton.addEventListener('click', () => hideCoachCue('dismiss'));
+  dismissHintButton.addEventListener('click', () => {
+    hideCoachCue('dismiss');
+    (document.querySelector('#experimentCard summary') ?? document.querySelector('#guidanceSelect') ?? document.querySelector('#modeBtn'))?.focus({ preventScroll: true });
+  });
   hintShowButton.addEventListener('click', () => {
     revealElements((activeCoachCue?.targets ?? []).map(coachTargetElement));
   });
@@ -4101,7 +6102,26 @@
     const recipeId = event.target.closest('[data-recipe-id]')?.dataset.recipeId;
     if (recipeId) coachControl({ type: 'start-recipe', recipeId });
   });
-  stopRecipeButton.addEventListener('click', () => coachControl({ type: 'stop-recipe' }));
+  recipeSteps.addEventListener('click', event => {
+    const button = event.target.closest('.recipe-step__show');
+    if (!button) return;
+    const step = activeRecipeSteps[Number(button.dataset.stepIndex)];
+    if (!step) return;
+    if (step.needsAudio) {
+      revealElements([startAudioButton]);
+      startAudioButton.focus({ preventScroll: true });
+      return;
+    }
+    const elements = (step.targets ?? []).map(coachTargetElement).filter(Boolean);
+    if (!elements.length) return;
+    revealElements(elements);
+    elements[0].querySelector('[role="slider"], button')?.focus({ preventScroll: true });
+    if (elements[0].matches('.jack')) elements[0].focus({ preventScroll: true });
+  });
+  stopRecipeButton.addEventListener('click', () => {
+    coachControl({ type: 'stop-recipe' });
+    (recipeList.querySelector('button') ?? document.querySelector('#recipeCard summary'))?.focus({ preventScroll: true });
+  });
   recipePathways.addEventListener('click', event => {
     const [recipeId, itemId] = event.target.closest('[data-build-on]')?.dataset.buildOn.split('|') ?? [];
     if (recipeId && itemId) coachControl({ type: 'show-build-on', recipeId, itemId });
@@ -4139,12 +6159,13 @@
       recordAction({ type: 'perform-mode' });
     }
   });
-  for (const tab of analysisTabs) {
+  analysisTabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
       selectedAnalysisSource = tab.dataset.analysisSource;
       for (const candidate of analysisTabs) {
         candidate.setAttribute('aria-selected', String(candidate === tab));
       }
+      syncStemMeterSelection();
       clearAnalysisViews();
       const sourceName = selectedAnalysisSource === 'mix'
         ? 'rack mix'
@@ -4154,8 +6175,40 @@
         : `Start audio to inspect ${sourceName}.`;
       recordAction({ type: 'analysis-source', sourceName });
     });
+    tab.addEventListener('keydown', event => {
+      let nextIndex = null;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % analysisTabs.length;
+      else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + analysisTabs.length) % analysisTabs.length;
+      else if (event.key === 'Home') nextIndex = 0;
+      else if (event.key === 'End') nextIndex = analysisTabs.length - 1;
+      if (nextIndex === null) return;
+      event.preventDefault();
+      analysisTabs[nextIndex].focus();
+      analysisTabs[nextIndex].click();
+    });
+  });
+  analysisViewButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      const view = button.dataset.analysisView || 'all';
+      analysisCard.dataset.analysisView = view;
+      for (const candidate of analysisViewButtons) {
+        candidate.setAttribute('aria-pressed', String(candidate === button));
+      }
+      clearAnalysisViews();
+    });
+  });
+  if (projectMenu) {
+    projectMenu.addEventListener('click', event => {
+      if (event.target.closest('button')) projectMenu.open = false;
+    });
+    document.addEventListener('pointerdown', event => {
+      if (projectMenu.open && !projectMenu.contains(event.target)) {
+        projectMenu.open = false;
+      }
+    });
   }
   startAudioButton.addEventListener('click', toggleAudio);
+  midiButton?.addEventListener('click', toggleMidi);
   undoButton.addEventListener('click', () => stepHistory('undo'));
   redoButton.addEventListener('click', () => stepHistory('redo'));
   keepButton.addEventListener('click', keepCheckpoint);
@@ -4165,6 +6218,23 @@
   experimentCompareButton.addEventListener('click', compareExperiment);
   experimentKeepButton.addEventListener('click', keepExperimentResult);
   experimentRestoreButton.addEventListener('click', restoreExperimentBaseline);
+  experimentBlockers.addEventListener('click', event => {
+    const button = event.target.closest('.experiment-blocker__show');
+    if (!button) return;
+    const entry = experimentSetupBlockers[Number(button.dataset.blockerIndex)];
+    const targets = entry?.targets ?? [];
+    if (!targets.length) return;
+    if (targets.some(target => target.kind === 'audio')) {
+      revealElements([startAudioButton]);
+      startAudioButton.focus({ preventScroll: true });
+      return;
+    }
+    const elements = targets.map(coachTargetElement).filter(Boolean);
+    if (!elements.length) return;
+    revealElements(elements);
+    elements[0].querySelector('[role="slider"], button')?.focus({ preventScroll: true });
+    if (elements[0].matches('.jack')) elements[0].focus({ preventScroll: true });
+  });
   experimentSelect.addEventListener('change', () => {
     activeExperiment = null;
     experimentSetupBlockers = [];
@@ -4186,10 +6256,93 @@
     const intentId = event.target.closest('[data-intent-id]')?.dataset.intentId;
     if (intentId) offerVariations(intentId);
   });
-  intentProposals.addEventListener('click', event => {
-    const proposalId = event.target.closest('[data-apply-proposal]')?.dataset.applyProposal;
-    if (proposalId) applyVariation(proposalId);
+  intentRefreshBtn?.addEventListener('click', () => {
+    if (variationOffer?.intentId) offerVariations(variationOffer.intentId);
   });
+  patchAssistNav?.addEventListener('click', event => {
+    const jump = event.target.closest('[data-patch-jump]')?.dataset.patchJump;
+    if (jump) {
+      jumpToSection(jump);
+      return;
+    }
+    if (event.target.closest('[data-patch-fit]')) toggleFitAll();
+  });
+  intentProposals.addEventListener('click', event => {
+    const guideId = event.target.closest('[data-guide-proposal]')?.dataset.guideProposal;
+    if (guideId) {
+      toggleGuidedProposal(guideId);
+      return;
+    }
+    const applyId = event.target.closest('[data-apply-proposal]')?.dataset.applyProposal;
+    if (applyId) {
+      applyVariation(applyId);
+      return;
+    }
+    const showCableId = event.target.closest('[data-show-cable]')?.dataset.showCable;
+    if (showCableId) {
+      const proposal = variationOffer?.proposals.find(item => item.id === showCableId);
+      if (!proposal?.cableSuggestion) return;
+      const jacks = [
+        jackElement(proposal.cableSuggestion.from),
+        jackElement(proposal.cableSuggestion.to)
+      ].filter(Boolean);
+      if (jacks.length) {
+        revealElements(jacks);
+        jacks[0].focus({ preventScroll: true });
+      }
+      return;
+    }
+    const connectCableId = event.target.closest('[data-connect-cable]')?.dataset.connectCable;
+    if (connectCableId) {
+      const proposal = variationOffer?.proposals.find(item => item.id === connectCableId);
+      if (!proposal?.cableSuggestion) return;
+      addPatch(proposal.cableSuggestion.from, proposal.cableSuggestion.to);
+      syncGuidedControls({ commit: true });
+      renderVariationOffer();
+      return;
+    }
+    const experimentId = event.target.closest('[data-launch-experiment]')?.dataset.launchExperiment;
+    if (experimentId) {
+      experimentSelect.value = experimentId;
+      beginExperiment();
+      document.querySelector('#experimentCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    const showId = event.target.closest('[data-show-proposal]')?.dataset.showProposal;
+    if (!showId) return;
+    const proposal = variationOffer?.proposals.find(item => item.id === showId);
+    if (!proposal) return;
+    const elements = proposal.changes.map(change => coachTargetElement({
+      kind: 'control',
+      instrumentId: change.instrumentId,
+      targetId: change.parameterId
+    })).filter(Boolean);
+    if (!elements.length) return;
+    revealElements(elements);
+    elements[0].querySelector('[role="slider"], button')?.focus({ preventScroll: true });
+  });
+  intentProposals.addEventListener('pointerdown', event => {
+    const button = event.target.closest('[data-audition-proposal]');
+    if (!button || event.button !== 0) return;
+    event.preventDefault();
+    button.setPointerCapture?.(event.pointerId);
+    startAudition(button.dataset.auditionProposal, button);
+  });
+  intentProposals.addEventListener('keydown', event => {
+    const button = event.target.closest('[data-audition-proposal]');
+    if (!button || event.repeat || (event.key !== ' ' && event.key !== 'Enter')) return;
+    event.preventDefault();
+    startAudition(button.dataset.auditionProposal, button);
+  });
+  intentProposals.addEventListener('keyup', event => {
+    if (auditionState && (event.key === ' ' || event.key === 'Enter')) {
+      event.preventDefault();
+      stopAudition();
+    }
+  });
+  window.addEventListener('pointerup', stopAudition);
+  window.addEventListener('pointercancel', stopAudition);
+  window.addEventListener('blur', stopAudition);
   // Changing the scope or a lock changes the question, so the answer on screen is no
   // longer the answer to it.
   intentScope.addEventListener('change', clearVariationOffer);
@@ -4200,10 +6353,35 @@
     else variationLocks.delete(lockId);
     clearVariationOffer();
   });
+  intentIncludeCable?.addEventListener('change', () => {
+    if (variationOffer?.intentId) offerVariations(variationOffer.intentId);
+    else clearVariationOffer();
+  });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || (!selectedOutput && !selectedInput)) return;
+    if (event.key !== 'Escape') return;
+    if (projectMenu?.open) {
+      event.preventDefault();
+      projectMenu.open = false;
+      projectMenu.querySelector('summary')?.focus({ preventScroll: true });
+      return;
+    }
+    if (!selectedOutput && !selectedInput) return;
     event.preventDefault();
     cancelPatchSelection();
+  });
+  document.addEventListener('keydown', event => {
+    if (!audioRecorder.recording || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key.toLowerCase() !== 'm' || activeKnobEditor) return;
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement || target?.isContentEditable) return;
+    event.preventDefault();
+    const result = audioRecorder.mark();
+    if (result?.ok) {
+      setStatus(`Marked ${recorderApi.formatLogTime(result.marker.seconds)} (${result.marker.label}) in the active recording.`, 'success');
+    } else if (result?.reason) {
+      setStatus(result.reason, 'warning');
+    }
   });
   document.addEventListener('keydown', event => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -4219,8 +6397,148 @@
     event.preventDefault();
     stepHistory(direction);
   });
+  const rackNavButtons = [...document.querySelectorAll('.rack-nav [data-nav-target]')];
+  const fitAllButton = document.querySelector('#fitAllBtn');
+  const toggleInspectorButton = document.querySelector('#toggleInspectorBtn');
+  let navSpyFrame = 0;
+
+  function setActiveNav(target) {
+    for (const button of rackNavButtons) {
+      button.dataset.active = String(button.dataset.navTarget === target);
+    }
+  }
+
+  function updateActiveNav() {
+    if (!rackNavButtons.length || document.body.dataset.rackView === 'fit') return;
+    const view = visibleViewport();
+    const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 8;
+    if (atBottom) {
+      setActiveNav('subharmonicon');
+      return;
+    }
+    let active = 'dfam';
+    for (const instrumentId of instrumentOrder) {
+      const panel = rack.querySelector(`.instrument[data-instrument-id="${instrumentId}"]`);
+      if (!panel) continue;
+      if (panel.getBoundingClientRect().top <= view.top + 80) active = instrumentId;
+    }
+    setActiveNav(active);
+  }
+
+  function scheduleNavSpy() {
+    if (navSpyFrame) return;
+    navSpyFrame = requestAnimationFrame(() => {
+      navSpyFrame = 0;
+      updateActiveNav();
+    });
+  }
+
+  function jumpToSection(target) {
+    const element = target === 'recorder'
+      ? document.querySelector('#audioRecorder')
+      : rack.querySelector(`.instrument[data-instrument-id="${target}"]`);
+    if (!element) return;
+    const view = visibleViewport();
+    const top = element.getBoundingClientRect().top + window.scrollY - view.top - 10;
+    window.scrollTo({
+      top: Math.max(0, top),
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+    setActiveNav(target);
+    scheduleCableDraw();
+  }
+
+  function toggleFitAll() {
+    const active = document.body.dataset.rackView !== 'fit';
+    if (active) document.body.dataset.rackView = 'fit';
+    else delete document.body.dataset.rackView;
+    if (fitAllButton) {
+      fitAllButton.setAttribute('aria-pressed', String(active));
+      fitAllButton.textContent = active ? 'Full size' : 'Fit all 3';
+    }
+    syncPatchAssistNav(selectedOutput ?? selectedInput);
+    jackNameFitWidth = -1;
+    scheduleCableDraw();
+    setStatus(active
+      ? 'Rack scaled to fit all three instruments on one screen.'
+      : 'Rack returned to full size.', 'success');
+  }
+
+  function toggleInspector() {
+    const hidden = document.body.dataset.inspector !== 'hidden';
+    if (hidden) document.body.dataset.inspector = 'hidden';
+    else delete document.body.dataset.inspector;
+    if (toggleInspectorButton) {
+      toggleInspectorButton.setAttribute('aria-pressed', String(hidden));
+      toggleInspectorButton.textContent = hidden ? 'Show panel' : 'Hide panel';
+    }
+    jackNameFitWidth = -1;
+    scheduleCableDraw();
+    setStatus(hidden
+      ? 'Inspector panel hidden for a wider rack view.'
+      : 'Inspector panel shown.', 'success');
+  }
+
+  for (const button of rackNavButtons) {
+    button.addEventListener('click', () => jumpToSection(button.dataset.navTarget));
+  }
+  fitAllButton?.addEventListener('click', toggleFitAll);
+  toggleInspectorButton?.addEventListener('click', toggleInspector);
+
+  document.addEventListener('keydown', event => {
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || !event.shiftKey || activeKnobEditor) return;
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement || target?.isContentEditable) return;
+    if (event.code === 'Space') {
+      event.preventDefault();
+      toggleAudio();
+      return;
+    }
+    if (event.code === 'Digit1') {
+      event.preventDefault();
+      jumpToSection('dfam');
+      return;
+    }
+    if (event.code === 'Digit2') {
+      event.preventDefault();
+      jumpToSection('mother32');
+      return;
+    }
+    if (event.code === 'Digit3') {
+      event.preventDefault();
+      jumpToSection('subharmonicon');
+      return;
+    }
+    if (event.code === 'Digit0') {
+      event.preventDefault();
+      toggleFitAll();
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key === 'k') {
+      event.preventDefault();
+      keepCheckpoint();
+    } else if (key === 'r') {
+      event.preventDefault();
+      returnToCheckpoint();
+    } else if (key === 'p') {
+      event.preventDefault();
+      document.querySelector('#modeBtn')?.click();
+    } else if (key === 'w') {
+      event.preventDefault();
+      document.querySelector('#wiringBtn')?.click();
+    } else if (key === 't') {
+      event.preventDefault();
+      traceBtn?.click();
+    } else if (key === 'i') {
+      event.preventDefault();
+      toggleInspector();
+    }
+  });
   window.addEventListener('resize', scheduleCableDraw);
   window.addEventListener('scroll', scheduleCableDraw, true);
+  window.addEventListener('scroll', scheduleNavSpy, { passive: true });
   window.visualViewport?.addEventListener('resize', scheduleCableDraw);
   window.visualViewport?.addEventListener('scroll', scheduleCableDraw);
   if (typeof ResizeObserver === 'function') {
@@ -4232,6 +6550,66 @@
     // Loaded fonts change legend widths without resizing the rack.
     jackNameFitWidth = -1;
     scheduleCableDraw();
+  });
+
+  // Capture all non-rack UI interactions, drawer toggles, shortcuts, and runtime errors
+  // into the active recording's patch-log activity timeline.
+  const shortUiText = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  document.addEventListener('click', event => {
+    if (!audioRecorder.recording) return;
+    const target = event.target?.closest?.('button, summary, [role="tab"]');
+    if (!target) return;
+    if (target.closest('.control[data-parameter-id], .jack, #cableLayer, #audioRecorder')) return;
+    if (target.matches('[data-intent-id], [data-recipe-id], [data-build-on], [data-verdict], [data-cue-id], [data-guide-proposal], [data-audition-proposal], #intentRefreshBtn, #modeBtn, #startAudioBtn, #traceBtn, .analysis-tab, .analysis-stem, #dismissHintBtn, #stopRecipeBtn, #resetCoachBtn, #experimentStartBtn, #experimentCompareBtn, #experimentKeepBtn, #experimentRestoreBtn')) return;
+    const label = shortUiText(target.getAttribute('aria-label') || target.textContent || target.id || target.tagName);
+    const sectionId = target.closest('[id]')?.id || null;
+    audioRecorder.noteActivity({
+      kind: 'ui-click',
+      id: target.id || null,
+      sectionId,
+      pressed: target.getAttribute('aria-pressed'),
+      text: `Clicked ${label}${target.id ? ` (#${target.id})` : ''}`
+    });
+  });
+  document.addEventListener('change', event => {
+    if (!audioRecorder.recording) return;
+    const target = event.target;
+    if (!(target instanceof HTMLSelectElement || target instanceof HTMLInputElement)) return;
+    if (target.closest('#audioRecorder')) return;
+    const value = target.type === 'checkbox' ? String(target.checked) : shortUiText(target.value);
+    const label = shortUiText(target.getAttribute('aria-label') || target.id || target.dataset?.lockId || target.name || target.tagName);
+    audioRecorder.noteActivity({
+      kind: 'ui-change',
+      id: target.id || null,
+      value,
+      text: `Changed ${label} → ${value}`
+    });
+  });
+  document.addEventListener('toggle', event => {
+    if (!audioRecorder.recording) return;
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement) || details.closest('#audioRecorder')) return;
+    const label = shortUiText(details.querySelector('summary')?.textContent || details.id || 'drawer');
+    audioRecorder.noteActivity({
+      kind: 'ui-toggle',
+      id: details.id || null,
+      open: details.open,
+      text: `${details.open ? 'Opened' : 'Closed'} ${label}`
+    });
+  }, true);
+  window.addEventListener('error', event => {
+    if (!audioRecorder.recording) return;
+    audioRecorder.noteActivity({
+      kind: 'error',
+      text: shortUiText(`${event.message}${event.lineno ? ` (line ${event.lineno})` : ''}`)
+    });
+  });
+  window.addEventListener('unhandledrejection', event => {
+    if (!audioRecorder.recording) return;
+    audioRecorder.noteActivity({
+      kind: 'error',
+      text: `Unhandled rejection: ${shortUiText(event.reason?.message || event.reason)}`
+    });
   });
 
   try {
@@ -4247,7 +6625,8 @@
     clearAnalysisViews();
     requestAnimationFrame(renderAnalysisFrame);
     const directFile = location.protocol === 'file:';
-    audioStatus.textContent = `Audio idle · ${directFile ? 'direct file' : location.protocol}`;
+    const runtimeTag = directFile ? 'local file' : location.protocol.replace(/:$/, '');
+    audioStatus.textContent = runtimeTag ? `Audio idle · ${runtimeTag}` : 'Audio idle';
     setStatus(`Runtime contract loaded: ${allParametersCount()} stable parameters. Select an output to begin patching.`);
   } catch (error) {
     setStatus(error.message, 'error');

@@ -7901,6 +7901,108 @@ window.MOOG_APP_DATA = {
           }
         ],
         "rationale": "Mother-32 keyboard CV is split to both DFAM oscillators while Mother-32 GATE triggers DFAM, creating a three-oscillator voice without running the DFAM sequencer."
+      },
+      {
+        "id": "sync-dfam-with-mother32",
+        "title": "Syncing DFAM with a Mother-32",
+        "evidence": {
+          "file": "Syncing_DFAM_With_Mother_32.pdf",
+          "page": 1,
+          "quote": "To Sync your DFAM to a Mother-32, simply patch from the ASSIGN output jack on the Mother-32 Patchbay, into the ADV / CLOCK input on the DFAM."
+        },
+        "routeVerification": {
+          "method": "visual-render-review",
+          "status": "verified"
+        },
+        "confidence": "manual-stated",
+        "cables": [
+          {
+            "from": {
+              "instrumentId": "mother32",
+              "jackId": "assign-out"
+            },
+            "to": {
+              "instrumentId": "dfam",
+              "jackId": "advance-clock-in"
+            }
+          }
+        ],
+        "tryNext": [
+          {
+            "instrumentId": "dfam",
+            "controlId": "seq.run-stop",
+            "hint": "Press RUN / STOP on DFAM, then press RUN / STOP on Mother-32 so both sequencers play in sync."
+          }
+        ],
+        "rationale": "Mother-32’s Assignable output sends Sequencer Clock by default; patching it to DFAM ADV / CLOCK locks DFAM’s steps to Mother-32’s tempo."
+      },
+      {
+        "id": "electronicus-one-faux-one",
+        "title": "ONE Faux ONE",
+        "evidence": {
+          "file": "Electronicus_Patch_Book.pdf",
+          "page": 8,
+          "quote": "Patch LFO TRI output on Mother-32 to VCF DECAY input on DFAM to vary kick decay length."
+        },
+        "routeVerification": {
+          "method": "visual-render-review",
+          "status": "verified"
+        },
+        "confidence": "manual-stated",
+        "cables": [
+          {
+            "from": {
+              "instrumentId": "mother32",
+              "jackId": "lfo-triangle-out"
+            },
+            "to": {
+              "instrumentId": "dfam",
+              "jackId": "vcf-decay-in"
+            }
+          }
+        ],
+        "tryNext": [
+          {
+            "instrumentId": "dfam",
+            "controlId": "vcf.resonance",
+            "hint": "Turn the Resonance knob on the DFAM up all the way to create an electro kick."
+          }
+        ],
+        "rationale": "Mother-32’s triangle LFO sweeps DFAM’s VCF DECAY input, animating the kick’s filter tail over multiple steps."
+      },
+      {
+        "id": "sub-clocks-dfam",
+        "title": "Using Subharmonicon to Clock DFAM",
+        "evidence": {
+          "file": "Subharmonicon_Manual AMZ.pdf",
+          "page": 37,
+          "quote": "Use a patch cable to connect the Subharmonicon CLOCK output jack to the DFAM ADV/CLOCK input jack. This will allow Subharmonicon to serve as the clock for both units."
+        },
+        "routeVerification": {
+          "method": "visual-render-review",
+          "status": "verified"
+        },
+        "confidence": "manual-stated",
+        "cables": [
+          {
+            "from": {
+              "instrumentId": "subharmonicon",
+              "jackId": "clock-out"
+            },
+            "to": {
+              "instrumentId": "dfam",
+              "jackId": "advance-clock-in"
+            }
+          }
+        ],
+        "tryNext": [
+          {
+            "instrumentId": "dfam",
+            "controlId": "seq.run-stop",
+            "hint": "Press RUN/STOP on DFAM first, then press PLAY on Subharmonicon so both units play in sync."
+          }
+        ],
+        "rationale": "Patching Subharmonicon CLOCK out into DFAM ADV/CLOCK lets Subharmonicon serve as the master clock for both units."
       }
     ]
   },
@@ -8159,6 +8261,165 @@ window.MOOG_APP_DATA = {
           "file": "Subharmonicon_Manual AMZ.pdf",
           "page": 29,
           "quote": "dividing the current tempo by an integer value from 1 to 16"
+        }
+      },
+      {
+        "id": "dfam-hard-sync",
+        "concept": "oscillator-interaction",
+        "match": {
+          "action": "control-change",
+          "instrumentId": "dfam",
+          "targetIds": [
+            "vco.hard-sync"
+          ]
+        },
+        "title": "Lock Oscillator 2 to Oscillator 1",
+        "actionText": "You toggled DFAM’s HARD SYNC switch.",
+        "listenFor": "a sharper, vocal or metallic timbre whose fundamental pitch stays locked to Oscillator 1.",
+        "tryNext": {
+          "instrumentId": "dfam",
+          "targetId": "vco.vco-2-frequency",
+          "text": "Sweep VCO 2 FREQUENCY while HARD SYNC is ON to hear the harmonics shift without changing the base pitch."
+        },
+        "rationale": "Hard sync resets Oscillator 2’s waveform cycle every time Oscillator 1 completes a cycle.",
+        "confidence": "manual-stated",
+        "evidence": {
+          "file": "DFAM_Manual.pdf",
+          "page": 14,
+          "quote": "When set to ON, HARD SYNC forces the phase of Oscillator 2 to match — or to be in sync with — the phase of Oscillator 1."
+        }
+      },
+      {
+        "id": "dfam-fm-amount",
+        "concept": "oscillator-interaction",
+        "match": {
+          "action": "control-change",
+          "instrumentId": "dfam",
+          "targetIds": [
+            "vco.vco1-to-vco2-fm-amount"
+          ]
+        },
+        "title": "Add metallic FM sidebands",
+        "actionText": "You changed DFAM’s 1-2 FM AMOUNT.",
+        "listenFor": "bell-like, woody, or clangorous overtones emerging on Oscillator 2.",
+        "tryNext": {
+          "instrumentId": "dfam",
+          "targetId": "vco.hard-sync",
+          "text": "Compare with HARD SYNC OFF and move VCO 1 FREQUENCY to hear the FM sidebands shift."
+        },
+        "rationale": "Oscillator 1 modulates Oscillator 2’s pitch at audio rate, generating complex sideband harmonics.",
+        "confidence": "manual-stated",
+        "evidence": {
+          "file": "DFAM_Manual.pdf",
+          "page": 11,
+          "quote": "You are now shaking or “modulating” the pitch of Oscillator 2 with Oscillator 1."
+        }
+      },
+      {
+        "id": "mother32-pulse-width",
+        "concept": "waveform",
+        "match": {
+          "action": "control-change",
+          "instrumentId": "mother32",
+          "targetIds": [
+            "vco.pulse-width"
+          ]
+        },
+        "title": "Reshape the pulse harmonics",
+        "actionText": "You adjusted Mother-32’s PULSE WIDTH.",
+        "listenFor": "the tone shifting from a hollow, woody square wave to a thinner, reedy pulse.",
+        "tryNext": {
+          "instrumentId": "mother32",
+          "targetId": "vco.vco-mod-amount",
+          "text": "Set VCO MOD DESTINATION to PWM and raise VCO MOD AMOUNT to animate the pulse width automatically."
+        },
+        "rationale": "Changing pulse duty cycle alters the balance of even and odd harmonics before the filter.",
+        "confidence": "manual-stated",
+        "evidence": {
+          "file": "Mother_32_Users_Manual.pdf",
+          "page": 12,
+          "quote": "The timbre and harmonics of a pulse wave can be changed by altering the “pulse width” of the wave."
+        }
+      },
+      {
+        "id": "mother32-glide",
+        "concept": "keyboard-glide",
+        "match": {
+          "action": "control-change",
+          "instrumentId": "mother32",
+          "targetIds": [
+            "kb.glide"
+          ]
+        },
+        "title": "Slide between notes",
+        "actionText": "You adjusted Mother-32’s GLIDE rate.",
+        "listenFor": "pitches slewing smoothly from one note to the next instead of jumping immediately.",
+        "tryNext": {
+          "instrumentId": "mother32",
+          "targetId": "eg.sustain",
+          "text": "Switch SUSTAIN ON and play two distant keyboard pads to hear the full pitch slide."
+        },
+        "rationale": "Glide slows down transitions in pitch CV from the keyboard, MIDI, or sequencer.",
+        "confidence": "manual-stated",
+        "evidence": {
+          "file": "Mother_32_Users_Manual.pdf",
+          "page": 18,
+          "quote": "Glide, also called portamento or glissando, is used to generate smooth changes between notes. Glide is applied to notes generated from the Keyboard, MIDI notes, or the Sequencer."
+        }
+      },
+      {
+        "id": "subharmonicon-subharmonic-freq",
+        "concept": "subharmonics",
+        "match": {
+          "action": "control-change",
+          "instrumentId": "subharmonicon",
+          "targetIds": [
+            "osc1.sub-1-freq-vco-1",
+            "osc1.sub-2-freq-vco-1",
+            "osc2.sub-1-freq-vco-2",
+            "osc2.sub-2-freq-vco-2"
+          ]
+        },
+        "title": "Divide down into undertones",
+        "actionText": "You changed a Subharmonicon subharmonic divisor.",
+        "listenFor": "the lower harmonic voice stepping through integer divisions of its parent oscillator.",
+        "tryNext": {
+          "instrumentId": "subharmonicon",
+          "targetId": "mixer.sub-1-level-vco-1",
+          "text": "Adjust the matching SUB LEVEL knob in the mixer to balance the undertone against its parent VCO."
+        },
+        "rationale": "Each subharmonic generator divides its parent VCO frequency by an integer from 1 to 16.",
+        "confidence": "manual-stated",
+        "evidence": {
+          "file": "Subharmonicon_Manual AMZ.pdf",
+          "page": 19,
+          "quote": "The SUB 1 frequency is equal to the initial pitch of VCO 2, divided by a whole number integer value from 1 to 16."
+        }
+      },
+      {
+        "id": "subharmonicon-quantize",
+        "concept": "step-sequencing",
+        "match": {
+          "action": "control-change",
+          "instrumentId": "subharmonicon",
+          "targetIds": [
+            "seq.quantize"
+          ]
+        },
+        "title": "Snap sequences to a scale",
+        "actionText": "You cycled Subharmonicon’s QUANTIZE setting.",
+        "listenFor": "the sequencer steps locking into equal-tempered or just-intonation intervals instead of free pitches.",
+        "tryNext": {
+          "instrumentId": "subharmonicon",
+          "targetId": "seq.seq1.step[0]",
+          "text": "Turn a SEQ 1 step knob while playing to hear how the selected quantize mode constrains its pitch."
+        },
+        "rationale": "Quantize constrains the sequencer step voltages to musical scales rather than continuous pitch offsets.",
+        "confidence": "manual-stated",
+        "evidence": {
+          "file": "Subharmonicon_Manual AMZ.pdf",
+          "page": 20,
+          "quote": "There are four quantized settings. Pressing the QUANTIZE button will cycle through the available settings, with an LED indicating the current selection."
         }
       }
     ]
@@ -14151,6 +14412,397 @@ window.MOOG_APP_DATA = {
           "pages": "19, 27",
           "confidence": "manual-stated"
         }
+      },
+      {
+        "id": "dfam-fm-amount",
+        "title": "Hear DFAM oscillator-to-oscillator FM",
+        "instrumentId": "dfam",
+        "summary": "Compare clean Oscillator 2 tone with audio-rate frequency modulation from Oscillator 1 while keeping the rest of the patch fixed.",
+        "target": {
+          "controlId": "vco.vco1-to-vco2-fm-amount",
+          "minDelta": 0.18,
+          "lowTarget": 0.05,
+          "highTarget": 0.75
+        },
+        "prerequisites": [
+          {
+            "kind": "audio-running",
+            "blocker": "Start Audio so there is something to compare."
+          },
+          {
+            "kind": "transport-running",
+            "instrumentId": "dfam",
+            "blocker": "Start the DFAM sequencer with RUN / STOP so the hits repeat."
+          },
+          {
+            "kind": "value-at-least",
+            "instrumentId": "dfam",
+            "controlId": "vca.volume",
+            "value": 0.08,
+            "blocker": "Raise DFAM VOLUME above silence."
+          },
+          {
+            "kind": "value-at-least",
+            "instrumentId": "dfam",
+            "controlId": "mixer.vco-2-level",
+            "value": 0.08,
+            "blocker": "Raise DFAM VCO 2 LEVEL so you can hear Oscillator 1 modulating Oscillator 2."
+          },
+          {
+            "kind": "any-of",
+            "blocker": "Raise at least one DFAM VELOCITY step so a trigger can open the envelopes.",
+            "requires": [
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[0]",
+                "value": 0.05
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[1]",
+                "value": 0.05
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[2]",
+                "value": 0.05
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[3]",
+                "value": 0.05
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[4]",
+                "value": 0.05
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[5]",
+                "value": 0.05
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[6]",
+                "value": 0.05
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "dfam",
+                "controlId": "seq.velocity[7]",
+                "value": 0.05
+              }
+            ]
+          }
+        ],
+        "predictionPrompt": "What will higher 1-2 FM AMOUNT do to Oscillator 2?",
+        "predictions": [
+          {
+            "id": "metallic",
+            "label": "Add metallic or clangorous overtones"
+          },
+          {
+            "id": "louder",
+            "label": "Make the tone louder without changing its color"
+          },
+          {
+            "id": "unsure",
+            "label": "I am not sure yet"
+          }
+        ],
+        "instruction": "Move only 1-2 FM AMOUNT from near zero to a clear positive depth while DFAM repeats.",
+        "listenFor": "Listen for inharmonic, bell-like, or percussive sidebands appearing as Oscillator 1 shakes Oscillator 2's pitch.",
+        "evidenceClass": "validated-control-change",
+        "source": {
+          "document": "DFAM_Manual.pdf",
+          "pages": "11, 14",
+          "confidence": "manual-stated"
+        }
+      },
+      {
+        "id": "mother32-pulse-width",
+        "title": "Hear Mother-32 pulse width change harmonics",
+        "instrumentId": "mother32",
+        "summary": "Keep pitch and filter fixed while comparing a symmetric square wave against a narrower pulse.",
+        "target": {
+          "controlId": "vco.pulse-width",
+          "minDelta": 0.2,
+          "lowTarget": 0.15,
+          "highTarget": 0.85
+        },
+        "prerequisites": [
+          {
+            "kind": "audio-running",
+            "blocker": "Start Audio so there is something to compare."
+          },
+          {
+            "kind": "transport-running",
+            "instrumentId": "mother32",
+            "blocker": "Start the Mother-32 sequencer so the notes repeat."
+          },
+          {
+            "kind": "value-at-least",
+            "instrumentId": "mother32",
+            "controlId": "out.volume",
+            "value": 0.08,
+            "blocker": "Raise Mother-32 VOLUME above silence."
+          },
+          {
+            "kind": "value-between",
+            "instrumentId": "mother32",
+            "controlId": "vco.vco-wave",
+            "min": 0,
+            "max": 0.4,
+            "blocker": "Set Mother-32 VCO WAVE to PULSE so PULSE WIDTH affects the oscillator."
+          }
+        ],
+        "predictionPrompt": "How will moving PULSE WIDTH away from center change the sound?",
+        "predictions": [
+          {
+            "id": "reedy",
+            "label": "Shift from hollow square to thinner, reedier harmonics"
+          },
+          {
+            "id": "pitch",
+            "label": "Change the note's fundamental pitch"
+          },
+          {
+            "id": "unsure",
+            "label": "I am not sure yet"
+          }
+        ],
+        "instruction": "Move only PULSE WIDTH away from center toward a narrow or wide pulse while leaving CUTOFF and FREQUENCY fixed.",
+        "listenFor": "Listen for the hollow square-wave body thinning into nasal, reedy upper harmonics while the pitch stays put.",
+        "evidenceClass": "validated-control-change",
+        "source": {
+          "document": "Mother_32_Users_Manual.pdf",
+          "pages": "12",
+          "confidence": "manual-stated"
+        }
+      },
+      {
+        "id": "subharmonicon-subharmonic-interval",
+        "title": "Hear a Subharmonicon undertone division",
+        "instrumentId": "subharmonicon",
+        "summary": "Step VCO 1 SUB 1 FREQ through integer divisions and compare the resulting chord interval against the baseline.",
+        "target": {
+          "controlId": "osc1.sub-1-freq-vco-1",
+          "minDelta": 0.18,
+          "lowTarget": 0.2,
+          "highTarget": 0.8
+        },
+        "prerequisites": [
+          {
+            "kind": "audio-running",
+            "blocker": "Start Audio so there is something to compare."
+          },
+          {
+            "kind": "transport-running",
+            "instrumentId": "subharmonicon",
+            "blocker": "Start the Subharmonicon sequencer so the voice repeats."
+          },
+          {
+            "kind": "value-at-least",
+            "instrumentId": "subharmonicon",
+            "controlId": "vca.volume",
+            "value": 0.08,
+            "blocker": "Raise Subharmonicon VOLUME above silence."
+          },
+          {
+            "kind": "value-at-least",
+            "instrumentId": "subharmonicon",
+            "controlId": "transport.eg",
+            "value": 0.25,
+            "blocker": "Set Subharmonicon EG to ON or HELD so notes sound."
+          },
+          {
+            "kind": "value-at-least",
+            "instrumentId": "subharmonicon",
+            "controlId": "mixer.sub-1-level-vco-1",
+            "value": 0.08,
+            "blocker": "Raise SUB 1 LEVEL (VCO 1) so the divided subharmonic is audible."
+          }
+        ],
+        "predictionPrompt": "How will changing SUB 1 FREQ alter the harmony?",
+        "predictions": [
+          {
+            "id": "undertone",
+            "label": "Step through lower integer-divided intervals below VCO 1"
+          },
+          {
+            "id": "higher",
+            "label": "Raise the pitch above VCO 1"
+          },
+          {
+            "id": "unsure",
+            "label": "I am not sure yet"
+          }
+        ],
+        "instruction": "Move only VCO 1 SUB 1 FREQ far enough to choose a clearly different integer divisor.",
+        "listenFor": "Listen for the bass undertone stepping through octaves, fifths, and deeper just-intonation intervals under VCO 1.",
+        "evidenceClass": "validated-control-change",
+        "source": {
+          "document": "Subharmonicon_Manual AMZ.pdf",
+          "pages": "18–19",
+          "confidence": "manual-stated"
+        }
+      },
+      {
+        "id": "repair-silent-subharmonicon",
+        "title": "Wake up a running but silent Subharmonicon",
+        "instrumentId": "subharmonicon",
+        "summary": "With rhythm routing and mixer level in place, use the EG switch to hear why a running Subharmonicon can still stay silent.",
+        "target": {
+          "controlId": "transport.eg",
+          "minDelta": 0.25,
+          "lowTarget": 0,
+          "highTarget": 1
+        },
+        "prerequisites": [
+          {
+            "kind": "audio-running",
+            "blocker": "Start Audio so there is something to compare."
+          },
+          {
+            "kind": "transport-running",
+            "instrumentId": "subharmonicon",
+            "blocker": "Start the Subharmonicon sequencer with PLAY."
+          },
+          {
+            "kind": "value-at-least",
+            "instrumentId": "subharmonicon",
+            "controlId": "vca.volume",
+            "value": 0.08,
+            "blocker": "Raise Subharmonicon VOLUME above silence."
+          },
+          {
+            "kind": "any-of",
+            "blocker": "Assign at least one RHYTHM generator to SEQ 1 or SEQ 2 so steps advance.",
+            "requires": [
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[0].assign.seq1",
+                "value": 0.5
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[0].assign.seq2",
+                "value": 0.5
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[1].assign.seq1",
+                "value": 0.5
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[1].assign.seq2",
+                "value": 0.5
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[2].assign.seq1",
+                "value": 0.5
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[2].assign.seq2",
+                "value": 0.5
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[3].assign.seq1",
+                "value": 0.5
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "rhythm.generator[3].assign.seq2",
+                "value": 0.5
+              }
+            ]
+          },
+          {
+            "kind": "any-of",
+            "blocker": "Raise at least one Subharmonicon oscillator or subharmonic mixer level above zero.",
+            "requires": [
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "mixer.vco-1-level",
+                "value": 0.08
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "mixer.sub-1-level-vco-1",
+                "value": 0.08
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "mixer.sub-2-level-vco-1",
+                "value": 0.08
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "mixer.vco-2-level",
+                "value": 0.08
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "mixer.sub-1-level-vco-2",
+                "value": 0.08
+              },
+              {
+                "kind": "value-at-least",
+                "instrumentId": "subharmonicon",
+                "controlId": "mixer.sub-2-level-vco-2",
+                "value": 0.08
+              }
+            ]
+          }
+        ],
+        "predictionPrompt": "What changes when you move the Subharmonicon EG switch?",
+        "predictions": [
+          {
+            "id": "triggered",
+            "label": "Sequencer steps begin triggering the envelopes (ON) or droning (HELD)"
+          },
+          {
+            "id": "tempo",
+            "label": "The sequencer tempo doubles"
+          },
+          {
+            "id": "unsure",
+            "label": "I am not sure yet"
+          }
+        ],
+        "instruction": "Toggle the Subharmonicon EG switch between OFF, ON, and HELD while the sequencer is running.",
+        "listenFor": "Listen for silence on OFF, separate rhythmic plucks on ON, and a continuous chord on HELD.",
+        "evidenceClass": "validated-control-change",
+        "source": {
+          "document": "Subharmonicon_Manual AMZ.pdf",
+          "pages": "28",
+          "confidence": "manual-stated"
+        }
       }
     ]
   },
@@ -14394,9 +15046,7 @@ window.MOOG_APP_DATA = {
       ],
       "browserOutputGain": 0.1,
       "browserOutputGainStatus": "provisional-safety-limit",
-      "unsupportedParameterIds": [
-        "seq.swing"
-      ]
+      "unsupportedParameterIds": []
     },
     "subharmonicon": {
       "schemaVersion": 2,

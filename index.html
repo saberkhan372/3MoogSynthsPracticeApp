@@ -21,6 +21,11 @@
       --wood: #6b4a2f;
       --wood-hi: #956c43;
       --amber: #e2b34e;
+      --amber-hi: #ffd85e;
+      --cue: #7dc5e4;
+      --cue-hi: #cdebf8;
+      --cue-soft: rgba(125, 197, 228, .14);
+      --cue-border: rgba(125, 197, 228, .55);
       --green: #8fbd75;
       --red: #ea755f;
       --shadow: 0 18px 50px rgba(0, 0, 0, .38);
@@ -35,7 +40,7 @@
       min-height: 100vh;
       color: var(--ink);
       background:
-        radial-gradient(circle at 12% 0%, rgba(226, 179, 78, .09), transparent 34rem),
+        radial-gradient(circle at 12% 0%, rgba(226, 179, 78, .08), transparent 34rem),
         linear-gradient(135deg, #10100e, #1b1a17 52%, #11110f);
     }
 
@@ -45,55 +50,237 @@
       color: inherit;
       background: #302e28;
       border: 1px solid #656052;
-      border-radius: .45rem;
-      padding: .62rem .85rem;
+      border-radius: .42rem;
+      padding: .52rem .76rem;
       cursor: pointer;
+      touch-action: manipulation;
     }
 
     button:hover { border-color: var(--amber); }
-    button:focus-visible { outline: 3px solid #7dc5e4; outline-offset: 3px; }
+    button:focus-visible { outline: 3px solid var(--cue); outline-offset: 3px; }
 
     .app-header {
       position: sticky;
       top: 0;
       z-index: 20;
       display: grid;
-      grid-template-columns: minmax(15rem, 1fr) auto;
-      gap: 1rem;
+      grid-template-columns: minmax(10rem, auto) 1fr;
+      gap: .3rem .85rem;
       align-items: center;
-      padding: 1rem clamp(1rem, 3vw, 2.5rem);
-      background: rgba(18, 18, 15, .92);
-      border-bottom: 1px solid #3e3b33;
+      padding: .34rem clamp(.75rem, 2vw, 1.5rem);
+      background: rgba(18, 18, 15, .96);
+      border-bottom: 1px solid #3c3931;
       backdrop-filter: blur(18px);
     }
 
-    .app-title__kicker,
+    .app-title__kicker { display: none; }
+
     .instrument__eyebrow {
-      margin: 0 0 .25rem;
+      margin: 0 0 .1rem;
       color: var(--amber);
-      font-size: .68rem;
+      font-size: .58rem;
       font-weight: 800;
       letter-spacing: .16em;
       text-transform: uppercase;
     }
 
-    .app-title h1 { margin: 0; font-size: clamp(1.1rem, 3vw, 1.65rem); }
-    .app-title p:last-child { margin: .25rem 0 0; color: var(--muted); font-size: .82rem; }
+    .app-title h1 { margin: 0; font-size: clamp(.92rem, 1.5vw, 1.12rem); line-height: 1.15; white-space: nowrap; }
+    .app-title p:last-child { margin: .1rem 0 0; color: var(--muted); font-size: .7rem; }
 
-    .toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
-    .toolbar button:first-child { color: #171713; background: var(--amber); border-color: var(--amber); font-weight: 800; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: .32rem .45rem;
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .25rem;
+      padding: .16rem;
+      background: rgba(255, 255, 255, .025);
+      border: 1px solid #3b3830;
+      border-radius: .46rem;
+    }
+
+    .toolbar button {
+      padding: .34rem .56rem;
+      font-size: .76rem;
+      border-radius: .34rem;
+    }
+
+    .toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+    #startAudioBtn { color: #171713; background: var(--amber); border-color: var(--amber); font-weight: 800; }
+    #startAudioBtn:hover { filter: brightness(1.06); }
+
+    .rack-nav {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .35rem .75rem;
+      padding-top: .34rem;
+      border-top: 1px solid #2e2c26;
+    }
+
+    .rack-nav__group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .28rem;
+    }
+
+    .rack-nav__label {
+      color: var(--muted);
+      font-size: .64rem;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      margin-right: .15rem;
+    }
+
+    .rack-nav button {
+      padding: .24rem .54rem;
+      font-size: .72rem;
+      border-radius: .32rem;
+      background: #262520;
+      border-color: #4d493f;
+    }
+
+    .rack-nav button[data-active="true"] {
+      color: #171713;
+      background: var(--amber);
+      border-color: var(--amber);
+      font-weight: 800;
+    }
+
+    .rack-nav button.rack-nav__toggle[aria-pressed="true"] {
+      color: var(--cue-hi);
+      background: var(--cue-soft);
+      border-color: var(--cue);
+    }
+
+    .toolbar-menu { position: relative; }
+    .toolbar-menu__trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: .34rem;
+      padding: .34rem .58rem;
+      color: var(--ink);
+      background: #302e28;
+      border: 1px solid #656052;
+      border-radius: .34rem;
+      font-size: .76rem;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .toolbar-menu__trigger::-webkit-details-marker { display: none; }
+    .toolbar-menu__trigger::after { content: '▾'; color: var(--muted); font-size: .7rem; }
+    .toolbar-menu[open] > .toolbar-menu__trigger { border-color: var(--amber); }
+    .toolbar-menu__trigger:hover { border-color: var(--amber); }
+    .toolbar-menu__trigger:focus-visible { outline: 3px solid var(--cue); outline-offset: 3px; }
+    .toolbar-menu__panel {
+      position: absolute;
+      top: calc(100% + .35rem);
+      right: 0;
+      z-index: 30;
+      display: grid;
+      gap: .24rem;
+      min-width: 10.5rem;
+      padding: .35rem;
+      background: #22211c;
+      border: 1px solid #595446;
+      border-radius: .5rem;
+      box-shadow: 0 .8rem 2rem rgba(0, 0, 0, .58);
+    }
+    .toolbar-menu__panel button {
+      width: 100%;
+      padding: .42rem .62rem;
+      text-align: left;
+      background: transparent;
+      border-color: transparent;
+    }
+    .toolbar-menu__panel button:hover {
+      background: #302e28;
+      border-color: #595446;
+    }
+    .toolbar-menu__divider {
+      height: 1px;
+      margin: .15rem .25rem;
+      background: #3d3a32;
+    }
+    #clearBtn:hover { color: var(--red); border-color: color-mix(in srgb, var(--red) 60%, #595446); }
 
     .workspace {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
-      gap: 1.15rem;
-      max-width: 104rem;
+      grid-template-columns: minmax(0, 1fr) minmax(17.5rem, 20.5rem);
+      gap: .95rem;
+      max-width: 112rem;
       margin: 0 auto;
-      padding: 1.25rem clamp(.75rem, 2vw, 2rem) 3rem;
+      padding: .75rem clamp(.75rem, 1.8vw, 1.5rem) 2.5rem;
     }
 
+    body[data-inspector="hidden"] .workspace { grid-template-columns: minmax(0, 1fr); }
+    body[data-inspector="hidden"] .inspector { display: none; }
+
     .rack-shell { position: relative; min-width: 0; }
-    .rack { display: grid; gap: 1rem; min-width: 52rem; }
+    .rack { display: grid; gap: .85rem; min-width: 0; width: 100%; max-width: 68rem; margin: 0 auto; }
+
+    body[data-rack-view="fit"] .rack {
+      gap: .42rem;
+      min-width: 0;
+      max-width: 100%;
+      justify-items: center;
+    }
+
+    body[data-rack-view="fit"] .instrument {
+      width: min(100%, calc((100vh - 13.5rem) / 3 * var(--panel-aspect, 2.3719844358) + 1.4rem));
+      padding: 0 .55rem;
+    }
+
+    body[data-rack-view="fit"] .instrument__faceplate {
+      min-width: 0;
+      width: 100%;
+    }
+
+    body[data-rack-view="fit"] .control__knob {
+      width: max(1.1rem, var(--knob-size));
+      height: max(1.1rem, var(--knob-size));
+    }
+
+    body[data-rack-view="fit"] .patchbay {
+      padding: clamp(.85rem, 1.7cqw, 1.65rem) .22rem .35rem;
+    }
+
+    body[data-rack-view="fit"] .patchbay::before {
+      top: .24rem;
+      font-size: clamp(.42rem, .75cqw, .58rem);
+    }
+
+    body[data-rack-view="fit"] .jack {
+      grid-template-rows: auto clamp(.78rem, 1.65cqw, 1.42rem);
+    }
+
+    body[data-rack-view="fit"] .jack__socket {
+      width: clamp(.74rem, 1.6cqw, 1.38rem);
+      height: clamp(.74rem, 1.6cqw, 1.38rem);
+      border-width: clamp(.14rem, .28cqw, .25rem);
+    }
+
+    body[data-rack-view="fit"] .pattern-editor {
+      margin-top: .28rem;
+    }
+
+    body[data-rack-view="fit"] .pattern-editor summary {
+      padding: .28rem .55rem;
+      font-size: .72rem;
+    }
 
     #cableLayer {
       position: absolute;
@@ -106,11 +293,35 @@
     }
 
     .cable { fill: none; stroke-linecap: round; }
-    .cable--shadow { stroke: rgba(0, 0, 0, .68); stroke-width: 8; }
-    .cable--visible { stroke-width: 4; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .65)); }
+    .cable--shadow { stroke: rgba(0, 0, 0, .68); stroke-width: 8; transition: opacity 120ms ease; }
+    .cable--visible { stroke-width: 4; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .65)); transition: opacity 120ms ease, stroke-width 120ms ease; }
     .cable--hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
     .cable--hit:hover + path { stroke-width: 6; }
-    .cable--plug { stroke: rgba(8, 8, 8, .88); stroke-width: 3; }
+    .cable--plug { stroke: rgba(8, 8, 8, .88); stroke-width: 3; transition: opacity 120ms ease; }
+    .cable--flow {
+      stroke: rgba(255, 252, 240, .86);
+      stroke-width: 2;
+      stroke-dasharray: 4 14;
+      pointer-events: none;
+      animation: cable-flow 1.15s linear infinite;
+    }
+    .cable--traced { stroke-width: 6; filter: drop-shadow(0 0 6px rgba(125, 211, 252, .7)); }
+    .cable--dimmed { opacity: .18; }
+    .cable--stacked { stroke-dasharray: 9 3; }
+    @keyframes cable-flow {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: -18; }
+    }
+    .jack.jack--cable-hover,
+    .jack.jack--traced {
+      box-shadow: 0 0 0 2px var(--cue), 0 0 10px rgba(125, 211, 252, .55);
+      border-radius: 50%;
+    }
+    .jack.jack--traced-dim { opacity: .34; }
+    body[data-trace-mode="on"] .jack[data-stacked-count]:not([data-stacked-count="0"]):not([data-stacked-count="1"]) {
+      box-shadow: 0 0 0 2px var(--amber), 0 0 10px rgba(244, 179, 80, .55);
+      border-radius: 50%;
+    }
     /* Hidden-wiring view (docs/design/09): internal normals bow upward, cables sag down. */
     .wiring-group, .wiring, .wiring-label { pointer-events: none; }
     .wiring { fill: none; stroke-linecap: round; }
@@ -133,6 +344,9 @@
     }
     .wiring-label--dormant { fill: #a7a096; }
     .wiring-label--replaced { fill: var(--red); }
+    .wiring-group--will-replace .wiring { stroke: var(--red); stroke-width: 2.6; stroke-dasharray: 5 4; }
+    .wiring-group--will-replace .wiring-target { stroke: var(--red); stroke-width: 2; }
+    .wiring-group--will-replace .wiring-label { fill: var(--red); }
     .wiring-tip {
       position: fixed;
       z-index: 45;
@@ -141,27 +355,60 @@
       max-width: 17rem;
       padding: .5rem .6rem;
       color: var(--muted);
-      background: #23221d;
-      border: 1px solid #6b6556;
+      background: #172128;
+      border: 1px solid var(--cue-border);
       border-radius: .35rem;
-      box-shadow: 0 .6rem 1.4rem rgba(0, 0, 0, .5);
+      box-shadow: 0 .6rem 1.4rem rgba(0, 0, 0, .55);
       font-size: .72rem;
       line-height: 1.4;
       pointer-events: none;
     }
     .wiring-tip[hidden] { display: none; }
     .wiring-tip strong { color: var(--ink); }
-    #wiringBtn[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
+    #wiringBtn[aria-pressed="true"],
+    #traceBtn[aria-pressed="true"] { color: var(--cue); border-color: var(--cue); }
+    #midiBtn[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
+    .toolbar select { color: var(--ink); background: #302e28; border: 1px solid #656052; border-radius: .36rem; padding: .38rem .5rem; font: inherit; font-size: .76rem; }
+    .toolbar select[hidden] { display: none; }
     body[data-mode="perform"] .wiring-group,
-    body[data-mode="perform"] .wiring-tip { display: none; }
+    body[data-mode="perform"] .wiring-tip,
+    body[data-mode="perform"] .cable--flow,
+    body[data-mode="perform"] .signal-trace-bar { display: none; }
+
+    .signal-trace-bar {
+      position: fixed;
+      left: 1rem;
+      bottom: .75rem;
+      z-index: 35;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .35rem .8rem;
+      max-width: min(56rem, calc(100vw - 26rem));
+      padding: .46rem .78rem;
+      background: rgba(20, 29, 36, .96);
+      border: 1px solid var(--cue-border);
+      border-radius: .45rem;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .58);
+      backdrop-filter: blur(10px);
+      color: var(--ink);
+      font-size: .75rem;
+      line-height: 1.38;
+    }
+    .signal-trace-bar[hidden] { display: none; }
+    .signal-trace-bar__route { color: var(--ink); }
+    .signal-trace-bar__route strong { color: var(--cue); }
+    .signal-trace-bar__meta { color: var(--muted); font-size: .72rem; }
+    .signal-trace-bar__warn { color: var(--amber); font-weight: 600; }
 
     /* Suggested cable from the active hint: dotted, flowing from source to destination. */
     .cable--ghost {
-      stroke: var(--amber);
+      stroke: var(--cue);
       stroke-width: 2.5;
       stroke-dasharray: 2 8;
-      opacity: .9;
-      filter: drop-shadow(0 0 4px rgba(245, 200, 75, .6));
+      opacity: .92;
+      filter: drop-shadow(0 0 4px rgba(125, 197, 228, .62));
       animation: ghost-flow 1.1s linear infinite;
       pointer-events: none;
     }
@@ -192,9 +439,9 @@
       max-width: 18rem;
       padding: .35rem .7rem;
       overflow: hidden;
-      color: #171713;
-      background: var(--amber);
-      border: 1px solid #fff0b6;
+      color: #0e171d;
+      background: var(--cue);
+      border: 1px solid var(--cue-hi);
       border-radius: 999px;
       box-shadow: 0 .4rem 1.2rem rgba(0, 0, 0, .55);
       font-size: .74rem;
@@ -203,22 +450,22 @@
       white-space: nowrap;
       pointer-events: auto;
     }
-    .target-locator--selection { background: #fff3c1; }
+    .target-locator--selection { background: var(--cue-hi); }
     .is-located { animation: located-pulse .7s ease-out 3; }
     @keyframes located-pulse {
-      0% { box-shadow: 0 0 0 0 rgba(245, 200, 75, .95); }
-      100% { box-shadow: 0 0 0 1.4rem rgba(245, 200, 75, 0); }
+      0% { box-shadow: 0 0 0 0 rgba(125, 197, 228, .92); }
+      100% { box-shadow: 0 0 0 1.4rem rgba(125, 197, 228, 0); }
     }
     @media (prefers-reduced-motion: reduce) {
-      .cable--ghost { animation: none; }
-      .is-located { animation: none; outline: 3px solid var(--amber); outline-offset: 2px; }
+      .cable--ghost, .cable--flow { animation: none; }
+      .is-located { animation: none; outline: 3px solid var(--cue); outline-offset: 2px; }
     }
     .hint-show { margin-top: .55rem; padding: .3rem .6rem; font-size: .72rem; }
     .patch-suggestions { display: grid; gap: .3rem; margin: .55rem 0 0; padding: 0; list-style: none; }
     .patch-suggestions[hidden] { display: none; }
     .patch-suggestions::before {
       content: 'Fits your patch';
-      color: var(--amber);
+      color: var(--cue);
       font-size: .66rem;
       font-weight: 800;
       letter-spacing: .08em;
@@ -231,10 +478,10 @@
     .patch-suggestion__connect { padding: .3rem .5rem; font-size: .68rem; }
 
     .cable--preview {
-      stroke: var(--amber);
+      stroke: var(--cue);
       stroke-width: 3;
       stroke-dasharray: 9 7;
-      filter: drop-shadow(0 0 5px rgba(245, 200, 75, .72));
+      filter: drop-shadow(0 0 5px rgba(125, 197, 228, .72));
       pointer-events: none;
     }
 
@@ -242,6 +489,7 @@
       position: relative;
       z-index: 2;
       overflow: hidden;
+      scroll-margin-top: 6.2rem;
       background:
         linear-gradient(90deg, transparent 0 .72rem, rgba(0, 0, 0, .32) .72rem .86rem, transparent .86rem calc(100% - .86rem), rgba(0, 0, 0, .32) calc(100% - .86rem) calc(100% - .72rem), transparent calc(100% - .72rem)),
         linear-gradient(105deg, var(--wood-hi), var(--wood) 7%, #402b1c 14%, #714d30 28%, var(--wood-hi) 43%, #4b321f 67%, #765135 84%, #3f291a);
@@ -440,6 +688,36 @@
       transform: translateX(-50%);
     }
 
+    .control--guide-target {
+      border-radius: .35rem;
+      box-shadow: 0 0 0 2px var(--accent), 0 0 14px rgba(235, 169, 77, .34);
+    }
+
+    .control--guide-done {
+      border-radius: .35rem;
+      box-shadow: 0 0 0 2px #6de09a, 0 0 12px rgba(109, 224, 154, .32);
+    }
+
+    .control--guide-target .control__knob::after,
+    .control--guide-done .control__knob::after {
+      position: absolute;
+      inset: -.18rem;
+      z-index: 4;
+      pointer-events: none;
+      content: '';
+      transform: rotate(var(--guide-target-angle, 0deg));
+      background: radial-gradient(circle at 50% 6%, var(--accent) 0 .2rem, transparent .23rem);
+      filter: drop-shadow(0 0 .24rem var(--accent));
+    }
+
+    .control--guide-done .control__knob::after {
+      background: radial-gradient(circle at 50% 6%, #6de09a 0 .2rem, transparent .23rem);
+      filter: drop-shadow(0 0 .24rem #6de09a);
+    }
+
+    .control--guide-target .control__readout { color: var(--accent); font-weight: 700; }
+    .control--guide-done .control__readout { color: #6de09a; font-weight: 700; }
+
     .control__dial {
       position: relative;
       width: 88%;
@@ -471,12 +749,14 @@
       overflow: hidden;
       width: 100%;
       min-height: 1.6em;
+      color: #f0ede7;
       font-family: "Arial Narrow", "Avenir Next Condensed", Impact, sans-serif;
-      font-size: clamp(.38rem, .62cqw, .58rem);
+      font-size: clamp(.44rem, .66cqw, .62rem);
       font-weight: 800;
       letter-spacing: .035em;
-      line-height: .76rem;
+      line-height: .78rem;
       text-overflow: ellipsis;
+      text-shadow: 0 1px 1px rgba(0, 0, 0, .75);
       text-transform: uppercase;
     }
 
@@ -543,6 +823,24 @@
       color: var(--instrument-color, var(--amber));
       font-size: .62rem;
       white-space: nowrap;
+    }
+
+    .knob-popover__direction {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .15rem .45rem;
+      font-size: .64rem;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    .knob-popover__dir {
+      transition: color 90ms ease;
+    }
+
+    .knob-popover__dir--active {
+      color: var(--ink);
+      font-weight: 700;
     }
 
     /* How fine the knob currently is: empty over the knob body, full once the pointer
@@ -841,8 +1139,8 @@
     .jack--source-selected {
       z-index: 12;
       border-color: #fff;
-      background: color-mix(in srgb, var(--amber) 14%, transparent);
-      box-shadow: 0 0 0 2px var(--amber), 0 0 18px rgba(245, 200, 75, .72);
+      background: var(--cue-soft);
+      box-shadow: 0 0 0 2px var(--cue), 0 0 18px rgba(125, 197, 228, .7);
     }
     .jack--source-selected::after {
       position: absolute;
@@ -850,8 +1148,8 @@
       bottom: -.5rem;
       content: 'FROM';
       padding: .08rem .18rem;
-      color: #171713;
-      background: var(--amber);
+      color: #0e171d;
+      background: var(--cue);
       border-radius: .12rem;
       font-size: .34rem;
       font-weight: 900;
@@ -859,16 +1157,16 @@
     }
     .jack--compatible-target {
       z-index: 11;
-      border-color: color-mix(in srgb, var(--amber) 68%, #77737a);
-      background: rgba(245, 200, 75, .08);
+      border-color: color-mix(in srgb, var(--cue) 68%, #77737a);
+      background: rgba(125, 197, 228, .08);
     }
     .jack--compatible-target .jack__socket {
-      box-shadow: inset 0 0 0 1px #fff3c1, 0 0 0 .12rem rgba(245, 200, 75, .68), 0 0 .8rem rgba(245, 200, 75, .58);
+      box-shadow: inset 0 0 0 1px var(--cue-hi), 0 0 0 .12rem rgba(125, 197, 228, .68), 0 0 .8rem rgba(125, 197, 228, .55);
     }
     .jack--preview-target {
       border-color: #fff;
-      background: rgba(245, 200, 75, .2);
-      box-shadow: 0 0 0 2px var(--amber), 0 0 18px rgba(245, 200, 75, .8);
+      background: rgba(125, 197, 228, .22);
+      box-shadow: 0 0 0 2px var(--cue), 0 0 18px rgba(125, 197, 228, .78);
     }
     .jack--preview-target::after {
       position: absolute;
@@ -876,8 +1174,8 @@
       bottom: -.5rem;
       content: 'TO';
       padding: .08rem .18rem;
-      color: #171713;
-      background: #fff3c1;
+      color: #0e171d;
+      background: var(--cue-hi);
       border-radius: .12rem;
       font-size: .34rem;
       font-weight: 900;
@@ -886,11 +1184,11 @@
     .jack--not-target { opacity: .42; }
     /* Patch-aware grades for the jacks that could complete a cable (docs/design/10). */
     .jack--grade-suggested .jack__socket {
-      box-shadow: inset 0 0 0 1px #fff3c1, 0 0 0 .18rem var(--amber), 0 0 1.1rem rgba(245, 200, 75, .95);
+      box-shadow: inset 0 0 0 1px var(--cue-hi), 0 0 0 .18rem var(--cue), 0 0 1.1rem rgba(125, 197, 228, .92);
     }
-    .jack--grade-suggested { background: rgba(245, 200, 75, .2); }
+    .jack--grade-suggested { background: rgba(125, 197, 228, .2); }
     .jack--grade-natural .jack__socket {
-      box-shadow: inset 0 0 0 1px #fff3c1, 0 0 0 .1rem rgba(245, 200, 75, .45);
+      box-shadow: inset 0 0 0 1px var(--cue-hi), 0 0 0 .1rem rgba(125, 197, 228, .45);
     }
     .jack--grade-creative { opacity: .7; background: transparent; }
     .jack--grade-creative .jack__socket { box-shadow: 0 0 0 .08rem rgba(232, 230, 225, .35); }
@@ -905,32 +1203,70 @@
       right: .08rem;
       bottom: -.5rem;
       padding: .08rem .18rem;
-      color: #171713;
+      color: #0e171d;
       border-radius: .12rem;
       font-size: .34rem;
       font-weight: 900;
       letter-spacing: .06em;
     }
-    .jack--destination-selected::after { content: 'TO'; background: var(--amber); }
-    .jack--preview-source::after { content: 'FROM'; background: #fff3c1; }
+    .jack--destination-selected::after { content: 'TO'; background: var(--cue); }
+    .jack--preview-source::after { content: 'FROM'; background: var(--cue-hi); }
+    .jack--cue-destination {
+      background: rgba(235, 169, 77, .24) !important;
+      animation: hint-pulse 1.3s ease-in-out infinite;
+    }
+    .jack--cue-destination .jack__socket {
+      box-shadow: inset 0 0 0 1px #fff3db, 0 0 0 .22rem var(--accent), 0 0 1.35rem rgba(235, 169, 77, .95) !important;
+    }
+    .jack--cue-destination::after {
+      position: absolute;
+      right: .08rem;
+      bottom: -.5rem;
+      padding: .08rem .2rem;
+      content: 'TARGET';
+      color: #161411;
+      background: var(--accent);
+      border-radius: .12rem;
+      font-size: .34rem;
+      font-weight: 900;
+      letter-spacing: .06em;
+    }
+    .patch-assist-nav { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
+    .patch-assist-nav button { min-width: auto; padding: .24rem .5rem; font-size: .68rem; color: var(--muted); border-color: var(--line); background: rgba(255, 255, 255, .03); }
+    .patch-assist-nav button:hover, .patch-assist-nav button:focus-visible { color: var(--ink); border-color: var(--cue-border); }
+    .patch-assist-nav button[data-has-suggested="true"] { color: var(--cue); border-color: var(--cue-border); background: rgba(125, 197, 228, .08); }
+    .patch-assist-nav button[data-has-target="true"] { color: #161411; border-color: var(--accent); background: var(--accent); font-weight: 700; }
+    .patch-assist-nav button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: rgba(235, 169, 77, .14); }
     .patch-assist-legend { margin-top: .45rem !important; }
+    .intent-audio-note { margin-top: .45rem; padding: .42rem .5rem; border: 1px solid rgba(235, 169, 77, .45); border-left: 3px solid var(--accent); border-radius: .25rem; background: rgba(235, 169, 77, .08); color: var(--ink); font-size: .68rem; line-height: 1.4; display: grid; gap: .32rem; }
+    .intent-audio-note[hidden] { display: none; }
+    .intent-audio-note button { justify-self: start; min-width: auto; padding: .22rem .55rem; font-size: .68rem; color: var(--accent); border-color: rgba(235, 169, 77, .5); }
+    .intent-proposal__stopped-note { color: var(--accent); font-size: .66rem; }
+    .audio-recorder__folder-note { margin: .25rem 0 0; color: var(--muted); font-size: .7rem; }
     .patch-assist-legend span { white-space: nowrap; }
     .patch-assist-legend i { display: inline-block; width: .6rem; height: .6rem; margin-right: .25rem; border-radius: 50%; vertical-align: -.05rem; }
+    .intent-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem; margin-top: .45rem; }
+    .intent-status-row output { flex: 1 1 12rem; }
+    .intent-refresh { min-width: auto; padding: .26rem .56rem; font-size: .68rem; color: var(--accent); border-color: rgba(235, 169, 77, .45); background: rgba(235, 169, 77, .1); }
     .recipe-pathways { display: grid; gap: .35rem; margin-top: .6rem; }
     .recipe-pathways h3 { margin: 0; color: var(--ink); font-size: .72rem; }
     .recipe-pathways button { padding: .35rem .5rem; font-size: .68rem; text-align: left; }
     .recipe-pathways [data-done="true"] { opacity: .6; }
+    .recipe-pathways__active { margin: .15rem 0 0; padding: .4rem .5rem; border: 1px solid var(--cue-border); border-left: 3px solid var(--cue); border-radius: .25rem; background: rgba(125, 197, 228, .08); color: var(--ink); font-size: .68rem; line-height: 1.4; }
     .jack--hint-target { animation: hint-pulse 1.5s ease-in-out infinite; }
 
     @keyframes hint-pulse {
-      0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--instrument-color) 0%, transparent); }
-      50% { box-shadow: 0 0 0 .24rem color-mix(in srgb, var(--instrument-color) 48%, transparent); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(125, 197, 228, 0); }
+      50% { box-shadow: 0 0 0 .24rem rgba(125, 197, 228, .55); }
     }
 
     @media (prefers-reduced-motion: reduce) {
       .control--hint-target .control__knob,
       .control--hint-target .control__action,
-      .jack--hint-target { animation: none; outline: 2px solid var(--instrument-color); }
+      .jack--hint-target { animation: none; outline: 2px solid var(--cue); }
+      .instrument[data-sequencer-indicator="running"] .instrument__sequencer-state { animation: none; opacity: 1; }
+      .knob-popover__meter-fill,
+      .performance-meter__fill { transition: none; }
     }
 
     .jack__socket {
@@ -944,85 +1280,327 @@
       clip-path: polygon(25% 4%, 75% 4%, 98% 27%, 98% 73%, 75% 96%, 25% 96%, 2% 73%, 2% 27%);
     }
 
-    .jack--out .jack__socket { border-color: #d9d6d1; }
+    .jack--out .jack__socket { border-color: #e4e1db; }
     .jack__name {
       grid-row: 1;
       overflow: hidden;
       max-width: 100%;
-      padding: .08rem .1rem;
+      padding: .06rem .12rem;
+      color: #f0ede7;
       font-family: "Arial Narrow", "Avenir Next Condensed", Impact, sans-serif;
       /* app.js sets --jack-name-fit below 1 when a legend is wider than its cell. */
-      font-size: calc(.46rem * var(--jack-name-fit, 1));
+      font-size: calc(.5rem * var(--jack-name-fit, 1));
       font-weight: 800;
       letter-spacing: .025em;
-      line-height: .62rem;
+      line-height: .66rem;
       text-overflow: ellipsis;
+      text-shadow: 0 1px 1px rgba(0, 0, 0, .7);
       text-transform: uppercase;
       white-space: nowrap;
     }
-    .jack--out .jack__name { color: #242426; background: var(--legend); }
+    .jack--out .jack__name {
+      padding: .06rem .16rem;
+      color: #1c1c1e;
+      background: #edeae4;
+      border-radius: .12rem;
+      text-shadow: none;
+    }
     .jack__direction { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
     .inspector {
       position: sticky;
-      top: 6.4rem;
+      top: 5.1rem;
       align-self: start;
+      display: flex;
+      flex-direction: column;
+      gap: .48rem;
+      min-width: 0;
+      max-height: calc(100vh - 5.6rem);
+      overflow: hidden;
+    }
+    .inspector-body {
+      flex: 1 1 auto;
+      min-height: 0;
       display: grid;
-      gap: .8rem;
-      /* Scroll the sidebar on its own so the hint stays in view beside any instrument. */
-      max-height: calc(100vh - 7.4rem);
+      grid-template-columns: minmax(0, 1fr);
+      gap: .52rem;
+      align-content: start;
       overflow-y: auto;
+      overflow-x: hidden;
       overscroll-behavior: contain;
       padding-right: .2rem;
       scrollbar-width: thin;
       scrollbar-color: #5c574b transparent;
     }
 
-    .card {
-      padding: .95rem;
-      background: rgba(35, 34, 29, .92);
-      border: 1px solid #4d493f;
-      border-radius: .55rem;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, .22);
+    .inspector-status {
+      flex-shrink: 0;
+      display: grid;
+      gap: .32rem;
+      padding: .46rem .6rem;
+      background: rgba(24, 24, 20, .94);
+      border: 1px solid #3c3931;
+      border-radius: .48rem;
+    }
+    .inspector-status__row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .45rem;
+      min-width: 0;
+    }
+    .inspector-status__text {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0;
+      color: var(--muted);
+      font-size: .7rem;
+      line-height: 1.3;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .inspector-status .status-pill { flex-shrink: 0; }
+    .inspector-status .card--performance {
+      padding: 0;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+    }
+    .inspector-status .card--performance .performance-meter { margin: 0; height: .34rem; }
+    .inspector-status__meter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .4rem;
+      margin-top: .18rem;
+    }
+    .inspector-status .card--performance .performance-readout {
+      display: block;
+      margin: 0;
+      font-size: .64rem;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .status-stems {
+      display: inline-flex;
+      align-items: center;
+      gap: .22rem;
+      flex-shrink: 0;
+    }
+    .status-stem {
+      display: inline-flex;
+      align-items: center;
+      gap: .2rem;
+      padding: .1rem .32rem;
+      font-size: .6rem;
+      font-weight: 700;
+      letter-spacing: .02em;
+      color: var(--muted);
+      background: #1b1c18;
+      border: 1px solid #353730;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .status-stem:hover { border-color: var(--cue); color: var(--ink); }
+    .status-stem__dot {
+      width: .36rem;
+      height: .36rem;
+      border-radius: 50%;
+      background: #4e5049;
+    }
+    .status-stem[data-state="ok"] { color: var(--ink); border-color: #3d543c; }
+    .status-stem[data-state="ok"] .status-stem__dot { background: var(--green); }
+    .status-stem[data-state="warn"] { color: var(--amber); border-color: #6b542b; }
+    .status-stem[data-state="warn"] .status-stem__dot { background: var(--amber); }
+
+    .inspector-tabs {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .26rem;
+      padding: .18rem;
+      background: rgba(24, 24, 20, .86);
+      border: 1px solid #3c3931;
+      border-radius: .46rem;
+    }
+    .inspector-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .32rem;
+      padding: .32rem .42rem;
+      font-size: .73rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: .34rem;
+      cursor: pointer;
+    }
+    .inspector-tab:hover { color: var(--ink); background: rgba(255, 255, 255, .04); }
+    .inspector-tab[aria-selected="true"] {
+      color: var(--ink);
+      background: #2c2b25;
+      border-color: #5c5749;
+    }
+    .inspector-tab__dot {
+      width: .42rem;
+      height: .42rem;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+    .inspector-tab__dot--cue { background: var(--cue); }
+    .inspector-tab__dot[hidden] { display: none; }
+
+    .recap-summary { margin: 0 0 .5rem; font-size: .74rem; line-height: 1.45; color: var(--ink); }
+    .recap-meta { margin: 0 0 .5rem; font-size: .7rem; line-height: 1.4; color: var(--muted); }
+    .recap-skills { display: flex; flex-wrap: wrap; gap: .28rem; margin: 0 0 .55rem; }
+    .recap-skill {
+      padding: .14rem .42rem;
+      font-size: .64rem;
+      font-weight: 600;
+      color: var(--cue);
+      background: rgba(125, 211, 252, .08);
+      border: 1px solid rgba(125, 211, 252, .28);
+      border-radius: 999px;
+    }
+    .recap-next {
+      display: grid;
+      gap: .32rem;
+      padding: .45rem .55rem;
+      margin-bottom: .5rem;
+      background: #171e24;
+      border: 1px solid #354754;
+      border-radius: .34rem;
+      font-size: .71rem;
+      color: var(--muted);
+    }
+    .recap-next strong { color: var(--ink); }
+    .recap-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .recap-actions button { padding: .24rem .5rem; font-size: .7rem; }
+
+    .snapshot-form { display: flex; gap: .32rem; margin-bottom: .5rem; }
+    .snapshot-form input {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: .28rem .45rem;
+      font-size: .73rem;
+      color: var(--ink);
+      background: #181815;
+      border: 1px solid #595448;
+      border-radius: .3rem;
+    }
+    .snapshot-form button { padding: .28rem .52rem; font-size: .71rem; flex-shrink: 0; }
+    .snapshot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .38rem; }
+    .snapshot-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .4rem;
+      padding: .36rem .48rem;
+      background: #1a1a16;
+      border: 1px solid #3c3931;
+      border-radius: .34rem;
+    }
+    .snapshot-item__info { min-width: 0; }
+    .snapshot-item__name { display: block; font-size: .73rem; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .snapshot-item__meta { display: block; font-size: .64rem; color: var(--muted); }
+    .snapshot-item__actions { display: flex; gap: .25rem; flex-shrink: 0; }
+    .snapshot-item__actions button { padding: .2rem .42rem; font-size: .67rem; }
+    body[data-mode="perform"] .inspector-tabs { display: none; }
+    body:not([data-mode="perform"]) .inspector[data-active-tab="play"] [data-inspector-pane]:not([data-inspector-pane="play"]),
+    body:not([data-mode="perform"]) .inspector[data-active-tab="sound"] [data-inspector-pane]:not([data-inspector-pane="sound"]),
+    body:not([data-mode="perform"]) .inspector[data-active-tab="more"] [data-inspector-pane]:not([data-inspector-pane="more"]) {
+      display: none;
     }
 
-    .card h2 { margin: 0 0 .65rem; font-size: .76rem; letter-spacing: .12em; text-transform: uppercase; }
-    .card p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
+    .card {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      padding: .66rem .75rem;
+      background: rgba(35, 34, 29, .92);
+      border: 1px solid #4d493f;
+      border-radius: .52rem;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, .2);
+    }
+
+    .card h2 { margin: 0 0 .5rem; font-size: .74rem; letter-spacing: .12em; text-transform: uppercase; }
+    .card p { margin: 0; color: var(--muted); font-size: .77rem; line-height: 1.48; }
     .card strong { color: var(--ink); }
 
     .card__heading {
       display: flex;
-      gap: .6rem;
-      align-items: start;
+      gap: .55rem;
+      align-items: center;
       justify-content: space-between;
     }
 
-    .card__heading h2 { margin-bottom: .65rem; }
+    .card__heading h2 { margin-bottom: .45rem; }
+    .status-pill {
+      padding: .16rem .45rem;
+      color: var(--muted);
+      background: #1a1916;
+      border: 1px solid #454239;
+      border-radius: 999px;
+      font-size: .64rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .card__disclosure { margin: 0; }
+    .card__summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+      cursor: pointer;
+      list-style: none;
+    }
+    .card__summary::-webkit-details-marker { display: none; }
+    .card__summary::after {
+      content: '▸';
+      color: var(--cue);
+      font-size: .8rem;
+      line-height: 1;
+    }
+    .card__disclosure[open] > .card__summary::after { content: '▾'; }
+    .card__summary h2 { margin: 0; }
+    .card__summary:focus-visible { outline: 3px solid var(--cue); outline-offset: 3px; border-radius: .2rem; }
+    .card__disclosure-body { margin-top: .6rem; }
+    .card__disclosure-actions { display: flex; justify-content: flex-end; margin-bottom: .35rem; }
 
     .hint-dismiss {
-      min-width: 1.8rem;
-      padding: .15rem .42rem;
+      min-width: 1.7rem;
+      padding: .12rem .38rem;
       color: var(--muted);
       background: transparent;
       border-color: transparent;
       line-height: 1.2;
     }
 
-    .hint-dismiss:hover { color: var(--ink); }
+    .hint-dismiss:hover { color: var(--ink); border-color: transparent; }
 
     .hint-details {
-      margin-top: .6rem;
+      margin-top: .55rem;
       color: var(--muted);
       font-size: .7rem;
     }
 
-    .hint-details summary { color: var(--amber); cursor: pointer; }
-    .hint-details p { margin-top: .45rem; font-size: .7rem; }
+    .hint-details summary { color: var(--cue); cursor: pointer; }
+    .hint-details p { margin-top: .4rem; font-size: .7rem; }
     .hint-source { color: #837d72 !important; }
+
+    .card--hint {
+      border-left: 3px solid var(--cue);
+    }
 
     /* The tray sits outside the hint's atomic live region but reads as one card. */
     .card--hint:has(+ .card--hint-actions:not([hidden])) {
-      padding-bottom: .5rem;
+      padding-bottom: .45rem;
       border-bottom: 0;
       border-bottom-left-radius: 0;
       border-bottom-right-radius: 0;
@@ -1030,15 +1608,19 @@
     }
 
     .card--hint-actions {
-      margin-top: -.8rem;
-      padding-top: .5rem;
+      margin-top: -.65rem;
+      padding-top: .45rem;
       border-top: 0;
+      border-left: 3px solid var(--cue);
       border-top-left-radius: 0;
       border-top-right-radius: 0;
-      box-shadow: inset 0 1px 0 #3a372f, 0 12px 30px rgba(0, 0, 0, .22);
+      box-shadow: inset 0 1px 0 #3a372f, 0 10px 26px rgba(0, 0, 0, .2);
     }
 
-    .card--warning + .card--hint-actions { border-color: color-mix(in srgb, var(--red) 72%, #4d493f); }
+    .card--warning + .card--hint-actions {
+      border-color: color-mix(in srgb, var(--red) 72%, #4d493f);
+      border-left: 3px solid var(--red);
+    }
 
     .recipe-list { display: grid; gap: .4rem; margin-top: .6rem; }
     .recipe-option {
@@ -1052,11 +1634,13 @@
     }
     .recipe-option strong { color: var(--ink); font-size: .72rem; }
     .recipe-option span { color: var(--muted); }
-    .recipe-option[data-completed="true"] strong::after { content: " ✓"; color: var(--amber); }
-    .recipe-steps { display: grid; gap: .3rem; margin: .6rem 0 0; padding-left: 1.2rem; font-size: .7rem; color: var(--muted); }
+    .recipe-option[data-completed="true"] strong::after { content: " ✓"; color: var(--green); }
+    .recipe-steps { display: grid; gap: .35rem; margin: .6rem 0 0; padding-left: 1.2rem; font-size: .7rem; color: var(--muted); }
     .recipe-step--done { color: #8f8a7c; text-decoration: line-through; text-decoration-color: #5c574b; }
     .recipe-step--current { color: var(--ink); font-weight: 700; }
-    .recipe-step--current::marker { color: var(--amber); }
+    .recipe-step--current::marker { color: var(--cue); }
+    .recipe-step__show,
+    .experiment-blocker__show { min-width: auto; margin-left: .25rem; padding: .12rem .4rem; font-size: .64rem; font-weight: 600; vertical-align: baseline; }
     body[data-mode="perform"] .card--recipes { display: none; }
     #stopRecipeBtn { font-size: .68rem; }
     /* Components that set display must still honour the hidden attribute. */
@@ -1064,12 +1648,25 @@
     .recipe-list[hidden],
     .recipe-steps[hidden] { display: none; }
 
-    .hint-dock { display: grid; gap: .8rem; }
+    .hint-dock { display: grid; gap: .65rem; }
     .hint-dock:not(:has(> :not([hidden]))) { display: none; }
 
     .hint-trace { color: #a9a291 !important; font-size: .68rem !important; }
-    .hint-feedback { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
-    .hint-feedback button,
+    .hint-feedback { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
+    .hint-feedback button {
+      min-width: auto;
+      padding: .2rem .48rem;
+      color: var(--muted);
+      background: rgba(255, 255, 255, .035);
+      border-color: #4a463d;
+      font-size: .67rem;
+    }
+    .hint-feedback button:hover,
+    .hint-feedback button:focus-visible {
+      color: var(--ink);
+      background: var(--cue-soft);
+      border-color: var(--cue);
+    }
     .coach-controls button,
     .coach-controls select { min-width: auto; padding: .22rem .5rem; font-size: .68rem; }
     .coach-controls select {
@@ -1082,8 +1679,8 @@
       font: inherit;
       font-size: .7rem;
     }
-    .hint-more { margin-top: .55rem; color: var(--muted); font-size: .7rem; }
-    .hint-more summary { color: var(--amber); cursor: pointer; }
+    .hint-more { margin-top: .5rem; color: var(--muted); font-size: .7rem; }
+    .hint-more summary { color: var(--cue); cursor: pointer; }
     .hint-more ol { display: grid; gap: .35rem; margin: .45rem 0 0; padding: 0; list-style: none; }
     .hint-alternate {
       display: grid;
@@ -1106,13 +1703,13 @@
     .experiment-actions button { min-width: auto; padding: .26rem .55rem; font-size: .7rem; }
     .experiment-prediction { display: grid; gap: .25rem; margin-top: .55rem; color: var(--muted); font-size: .72rem; }
     .experiment-prediction select { width: 100%; box-sizing: border-box; }
-    #experimentStatus { display: block; margin-top: .5rem; color: var(--amber); }
+    #experimentStatus { display: block; margin-top: .5rem; color: var(--cue); }
     #experimentBlockers { margin: .45rem 0 0; padding-left: 1.2rem; color: #ffcbc4; font-size: .72rem; }
     #experimentBlockers:empty { display: none; }
 
     .intent-buttons { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .6rem; }
     .intent-buttons button { min-width: auto; padding: .26rem .55rem; font-size: .7rem; }
-    .intent-buttons button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+    .intent-buttons button[aria-pressed="true"] { border-color: var(--cue); color: var(--cue); }
     .intent-controls {
       display: flex;
       flex-wrap: wrap;
@@ -1134,6 +1731,7 @@
     .intent-locks { display: flex; flex-wrap: wrap; gap: .1rem .55rem; align-items: center; margin: 0; padding: 0; border: 0; }
     .intent-locks legend { padding: 0; color: var(--muted); font-size: .68rem; }
     .intent-locks label { display: flex; gap: .3rem; align-items: center; color: var(--muted); font-size: .7rem; }
+    .intent-cable-opt { display: flex; gap: .3rem; align-items: center; color: var(--muted); font-size: .7rem; cursor: pointer; }
     #intentStatus { display: block; margin-top: .55rem; }
     #intentStatus:empty { display: none; }
     .intent-proposals { display: grid; gap: .5rem; margin: .55rem 0 0; padding: 0; list-style: none; }
@@ -1148,29 +1746,47 @@
       line-height: 1.4;
       color: var(--muted);
     }
+    .intent-proposal[data-guided="true"] {
+      border-color: rgba(235, 169, 77, .65);
+      border-left: 3px solid var(--accent);
+      background: #2f2c24;
+    }
     .intent-proposal h3 { margin: 0; color: var(--ink); font-size: .72rem; }
     .intent-proposal p { margin: 0; }
     .intent-proposal__change { color: #fff3db; font-variant-numeric: tabular-nums; }
-    .intent-proposal__listen { color: var(--amber); }
-    .intent-proposal button { justify-self: start; min-width: auto; margin-top: .2rem; padding: .22rem .55rem; font-size: .68rem; }
+    .intent-proposal__change[data-reached="true"] { color: #6de09a; }
+    .intent-proposal__change[data-reached="true"]::before { content: '✓ '; font-weight: 700; }
+    .intent-proposal__guide-progress { color: var(--accent); font-size: .68rem; font-weight: 600; }
+    .intent-proposal__guide-progress[data-complete="true"] { color: #6de09a; }
+    .intent-proposal__listen { color: var(--cue); }
+    .intent-proposal__cable { margin-top: .18rem; padding: .35rem .45rem; border: 1px solid rgba(125, 197, 228, .3); border-radius: .25rem; background: rgba(125, 197, 228, .06); display: grid; gap: .22rem; }
+    .intent-proposal__cable-title { color: var(--cue); font-weight: 600; }
+    .intent-proposal__cable-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .intent-proposal__actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .2rem; }
+    .intent-proposal button { justify-self: start; min-width: auto; padding: .22rem .55rem; font-size: .68rem; }
+    .intent-proposal__audition[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: rgba(235, 169, 77, .24); }
+    .intent-proposal__guide[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: rgba(235, 169, 77, .18); }
+    .intent-proposal__experiment { margin-top: .15rem; color: var(--cue); border-color: rgba(125, 197, 228, .35); background: transparent; text-align: left; }
 
     .card--warning {
       border-color: color-mix(in srgb, var(--red) 72%, #4d493f);
-      box-shadow: 0 0 0 1px rgba(255, 107, 87, .18), 0 12px 30px rgba(0, 0, 0, .28);
+      border-left: 3px solid var(--red);
+      box-shadow: 0 0 0 1px rgba(255, 107, 87, .18), 0 10px 26px rgba(0, 0, 0, .28);
     }
 
     .card--warning h2 { color: var(--red); }
 
     .card--patch-assist {
-      border-color: var(--amber);
-      box-shadow: 0 0 0 1px rgba(245, 200, 75, .18), 0 12px 30px rgba(0, 0, 0, .28);
+      border-color: var(--cue-border);
+      border-left: 3px solid var(--cue);
+      box-shadow: 0 0 0 1px rgba(125, 197, 228, .15), 0 10px 26px rgba(0, 0, 0, .28);
     }
 
-    .card--patch-assist h2 { color: var(--amber); }
+    .card--patch-assist h2 { color: var(--cue); }
 
     .patch-cancel {
       min-width: auto;
-      padding: .28rem .5rem;
+      padding: .24rem .46rem;
       color: var(--muted);
       background: transparent;
     }
@@ -1180,15 +1796,15 @@
       z-index: 10;
       width: max-content;
       max-width: clamp(8.5rem, 17cqw, 13rem);
-      padding: .38rem .55rem;
-      color: #171713;
-      background: color-mix(in srgb, var(--amber) 92%, white);
-      border: 1px solid #fff0b6;
+      padding: .36rem .54rem;
+      color: #eef7fb;
+      background: rgba(16, 26, 33, .95);
+      border: 1px solid var(--cue);
       border-radius: .32rem;
-      box-shadow: 0 .35rem 1rem rgba(0, 0, 0, .52);
+      box-shadow: 0 .45rem 1.25rem rgba(0, 0, 0, .65);
       font-size: clamp(.48rem, .72cqw, .68rem);
-      font-weight: 750;
-      line-height: 1.3;
+      font-weight: 700;
+      line-height: 1.32;
       pointer-events: none;
     }
 
@@ -1222,35 +1838,43 @@
     .phrase-readout {
       display: block;
       color: var(--amber);
-      font-size: .82rem;
+      font-size: .8rem;
       font-variant-numeric: tabular-nums;
       font-weight: 750;
-      line-height: 1.4;
+      line-height: 1.38;
     }
 
     .phrase-note {
       display: block;
-      margin-top: .35rem;
+      margin-top: .3rem;
       color: var(--muted);
-      font-size: .68rem;
-      line-height: 1.4;
+      font-size: .67rem;
+      line-height: 1.38;
+    }
+
+    .phrase-ratios {
+      color: #d8d1c2;
+      font-variant-numeric: tabular-nums;
     }
 
     .analysis-tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: .25rem;
-      margin-bottom: .7rem;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .22rem;
+      margin-bottom: .36rem;
     }
 
     .analysis-tab {
       min-width: 0;
-      padding: .35rem .18rem;
+      overflow: hidden;
+      padding: .28rem .14rem;
       color: var(--muted);
       font-family: "Arial Narrow", "Avenir Next Condensed", sans-serif;
       font-size: .62rem;
       font-weight: 800;
-      letter-spacing: .06em;
+      letter-spacing: .05em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .analysis-tab[aria-selected="true"] {
@@ -1259,17 +1883,49 @@
       border-color: var(--amber);
     }
 
-    .analysis-stack { display: grid; gap: .7rem; }
+    .analysis-views {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .2rem;
+      margin-bottom: .45rem;
+    }
 
-    .analysis-view { margin: 0; }
+    .analysis-view-btn {
+      min-width: 0;
+      overflow: hidden;
+      padding: .22rem .12rem;
+      color: var(--muted);
+      background: transparent;
+      border-color: #403d35;
+      font-size: .6rem;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .analysis-view-btn[aria-pressed="true"] {
+      color: var(--cue-hi);
+      background: var(--cue-soft);
+      border-color: var(--cue-border);
+    }
+
+    .analysis-stack { display: grid; min-width: 0; gap: .42rem; }
+    #analysisCard[data-analysis-view="scope"] .analysis-view:not([data-view="scope"]),
+    #analysisCard[data-analysis-view="spectrum"] .analysis-view:not([data-view="spectrum"]),
+    #analysisCard[data-analysis-view="spectrogram"] .analysis-view:not([data-view="spectrogram"]) {
+      display: none;
+    }
+
+    .analysis-view { margin: 0; min-width: 0; }
     .analysis-view figcaption {
       display: flex;
       justify-content: space-between;
-      margin-bottom: .25rem;
+      gap: .35rem;
+      margin-bottom: .18rem;
       color: var(--legend-dim);
-      font-size: .56rem;
+      font-size: .54rem;
       font-weight: 800;
-      letter-spacing: .1em;
+      letter-spacing: .08em;
       text-transform: uppercase;
     }
 
@@ -1278,32 +1934,113 @@
       font-weight: 600;
       letter-spacing: .02em;
       text-transform: none;
+      text-align: right;
     }
 
     .analysis-canvas {
       display: block;
       width: 100%;
-      height: 7.2rem;
+      max-width: 100%;
+      min-width: 0;
+      height: 4.3rem;
       background: #0d1010;
       border: 1px solid #4c504d;
       border-radius: .22rem;
     }
 
-    #spectrogramCanvas { height: 8.4rem; }
+    #spectrumCanvas { height: 4.1rem; }
+    #spectrogramCanvas { height: 4.6rem; }
 
     .analysis-readout {
       display: block;
-      margin-top: .65rem;
+      margin-top: .5rem;
       color: var(--amber);
-      font-size: .69rem;
+      font-size: .68rem;
       font-variant-numeric: tabular-nums;
       line-height: 1.35;
     }
 
+    .analysis-stems {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .35rem;
+      margin-top: .55rem;
+    }
+    .analysis-stem {
+      display: grid;
+      gap: .2rem;
+      padding: .32rem .4rem;
+      background: #171a16;
+      border: 1px solid #3c403c;
+      border-radius: .32rem;
+      color: var(--muted);
+      font: inherit;
+      font-size: .66rem;
+      text-align: left;
+      cursor: pointer;
+    }
+    .analysis-stem:hover { border-color: #6b7268; color: var(--ink); }
+    .analysis-stem[data-active="true"] { border-color: #4f634c; color: var(--ink); }
+    .analysis-stem[data-selected="true"] { border-color: var(--cue-border); }
+    .analysis-stem__head {
+      display: flex;
+      justify-content: space-between;
+      gap: .25rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .analysis-stem__name { font-weight: 700; letter-spacing: .03em; }
+    .analysis-stem__db { color: var(--muted); }
+    .analysis-stem__bar {
+      overflow: hidden;
+      height: .28rem;
+      background: #0e100d;
+      border-radius: 999px;
+    }
+    .analysis-stem__fill {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--green) 0 70%, var(--amber) 88%, var(--red) 100%);
+      transition: width 160ms ease;
+    }
+
+    .analysis-insights {
+      display: grid;
+      gap: .4rem;
+      margin-top: .55rem;
+    }
+    .analysis-insights:empty { display: none; }
+    .analysis-insight {
+      display: grid;
+      gap: .32rem;
+      padding: .45rem .55rem;
+      background: #181d20;
+      border: 1px solid #38464e;
+      border-left: 3px solid var(--cue);
+      border-radius: .32rem;
+      font-size: .72rem;
+      line-height: 1.38;
+      color: var(--muted);
+    }
+    .analysis-insight[data-level="warn"] { border-left-color: var(--amber); background: #211d15; border-color: #51432b; }
+    .analysis-insight[data-level="ok"] { border-left-color: var(--green); background: #161f18; border-color: #2f4635; }
+    .analysis-insight strong { color: var(--ink); }
+    .analysis-insight__actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .analysis-insight__btn {
+      padding: .2rem .48rem;
+      font-size: .68rem;
+      border-radius: .28rem;
+      border: 1px solid #596059;
+      background: #272c27;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .analysis-insight__btn:hover { border-color: var(--cue); color: var(--cue); }
+
     .performance-meter {
       overflow: hidden;
-      height: .58rem;
-      margin: .45rem 0 .55rem;
+      height: .52rem;
+      margin: .35rem 0 .45rem;
       background: #11130f;
       border: 1px solid #4c504d;
       border-radius: 999px;
@@ -1339,14 +2076,17 @@
     #statusText[data-tone="warning"] { color: var(--amber); }
     #statusText[data-tone="error"] { color: var(--red); }
 
-    .state-summary { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
-    .state-summary span { padding: .5rem; color: var(--muted); background: #181815; border-radius: .35rem; font-size: .68rem; }
-    .state-summary strong { display: block; color: var(--ink); font-size: .92rem; text-transform: uppercase; }
+    .state-summary { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+    .state-summary span { padding: .42rem .48rem; color: var(--muted); background: #181815; border-radius: .35rem; font-size: .66rem; }
+    .state-summary strong { display: block; color: var(--ink); font-size: .86rem; text-transform: uppercase; }
 
-    .legend { display: grid; gap: .5rem; }
-    .legend span { display: flex; align-items: center; gap: .55rem; color: var(--muted); font-size: .75rem; }
-    .legend i { width: .82rem; height: .82rem; border: 2px solid #858076; border-radius: 50%; background: #111; }
-    .legend .legend__out { border-color: var(--amber); }
+    .info-section { margin-top: .7rem; padding-top: .65rem; border-top: 1px solid #3c3931; }
+    .info-section h3 { margin: 0 0 .4rem; color: var(--ink); font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; }
+
+    .legend { display: grid; gap: .4rem; }
+    .legend span { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .73rem; }
+    .legend i { width: .78rem; height: .78rem; border: 2px solid #858076; border-radius: 50%; background: #111; }
+    .legend .legend__out { border-color: var(--legend); }
 
     .fine-print { color: #837d72 !important; font-size: .69rem !important; }
     #importInput { display: none; }
@@ -1386,42 +2126,87 @@
     @media (max-width: 980px) {
       .app-header { position: static; grid-template-columns: 1fr; }
       .toolbar { justify-content: flex-start; }
+      .toolbar-menu__panel { right: auto; left: 0; }
+    }
+
+    @media (max-width: 900px) {
+      .rack-shell { overflow-x: auto; overscroll-behavior-x: contain; }
+      body:not([data-rack-view="fit"]) .rack { min-width: 54rem; }
     }
 
     @media (max-width: 640px) {
-      .toolbar button { flex: 1 1 8rem; }
+      .toolbar-group { width: 100%; }
+      .toolbar button { flex: 1 1 7rem; }
       .instrument { padding-inline: .55rem; }
       .inspector { grid-template-columns: 1fr; }
     }
-    .pattern-editor { margin-top: .7rem; border: 1px solid #6b5c39; border-radius: .4rem; background: #1c1b18; color: #ece4d3; }
-    .pattern-editor summary { padding: .8rem; cursor: pointer; color: var(--amber); font-weight: 700; }
+    .pattern-editor { margin-top: .45rem; border: 1px solid #6b5c39; border-radius: .4rem; background: #1c1b18; color: #ece4d3; }
+    .pattern-editor summary { padding: .52rem .75rem; cursor: pointer; color: var(--amber); font-size: .82rem; font-weight: 700; }
     .pattern-editor__body { padding: 0 .8rem .8rem; }
     .pattern-editor__toolbar { display: flex; flex-wrap: wrap; gap: .8rem; margin-bottom: .7rem; }
     .pattern-editor label { display: flex; align-items: center; justify-content: space-between; gap: .4rem; font-size: .75rem; }
     .pattern-editor select { min-height: 2rem; min-width: 0; max-width: 100%; padding: .2rem; color: #fff3db; background: #302e28; border: 1px solid #807052; border-radius: .2rem; font: inherit; }
     .pattern-editor input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--amber); }
     .pattern-editor :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+    .pattern-editor__actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: .6rem 0; }
+    .pattern-editor__actions button { min-width: auto; padding: .26rem .5rem; font-size: .68rem; }
+    .pattern-editor__actions button:disabled { opacity: .45; cursor: not-allowed; }
     .pattern-editor__navigation { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .8rem 0; font-size: .75rem; }
     .pattern-editor__navigation button { min-width: 0; font-size: .7rem; padding: .5rem; }
     .pattern-editor__steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; }
     .pattern-editor fieldset { min-width: 0; margin: 0; padding: .55rem; border: 1px solid #665c47; border-radius: .3rem; display: grid; gap: .45rem; }
+    .pattern-editor fieldset[data-rest="true"] { opacity: .58; border-style: dashed; }
+    .pattern-editor fieldset[data-glide="true"] { border-color: #7dc5e4; }
     .pattern-editor legend { color: var(--amber); font-size: .75rem; font-weight: 700; padding: 0 .25rem; }
     .pattern-editor [data-playing="true"] { border-color: #ffe88c; background: #393120; box-shadow: inset 0 0 0 1px #ffe88c; }
     #mother32PatternPlayhead { display: block; margin-top: .7rem; color: var(--amber); font-size: .75rem; }
     /* Compact strip above the rack; the explanation and take list collapse beneath it.
        In Perform only the controls remain, so a live take can still be stopped. */
-    .audio-recorder { max-width: 104rem; margin: .6rem auto 0; padding: 0 clamp(.75rem, 2vw, 2rem); }
-    .audio-recorder__bar { display: flex; flex-wrap: wrap; gap: .45rem .6rem; align-items: center; }
-    .audio-recorder h2 { margin: 0; color: var(--amber); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; }
-    .audio-recorder button { padding: .32rem .6rem; font-size: .76rem; }
-    .audio-recorder [data-status] { margin: 0; color: var(--muted); font-size: .76rem; }
-    .audio-recorder__details { margin-top: .3rem; color: var(--muted); font-size: .76rem; }
-    .audio-recorder__details summary { color: var(--amber); cursor: pointer; }
-    .audio-recorder__details p { max-width: 60rem; font-size: .76rem; line-height: 1.5; }
-    .audio-recorder ol { padding-left: 1.5rem; }
-    .audio-recorder li { margin-top: .6rem; padding-bottom: .4rem; }
-    .audio-recorder li button { margin: .2rem .3rem .2rem 0; }
-    .audio-recorder input { max-width: 100%; box-sizing: border-box; padding: .35rem; }
+    .audio-recorder { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; margin: 0; padding: 0; }
+    .audio-recorder__bar { display: flex; flex-wrap: wrap; gap: .26rem .38rem; align-items: center; padding: .14rem .36rem; background: rgba(35, 34, 29, .62); border: 1px solid #3c3931; border-radius: .4rem; }
+    .audio-recorder h2 { margin: 0; color: var(--amber); font-size: .64rem; letter-spacing: .12em; text-transform: uppercase; }
+    .audio-recorder button { padding: .24rem .48rem; font-size: .72rem; }
+    .audio-recorder [data-status] { margin: 0; color: var(--muted); font-size: .7rem; max-width: 13rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .audio-recorder__details { position: relative; color: var(--muted); font-size: .72rem; }
+    .audio-recorder__details > summary { padding: .24rem .5rem; background: #262520; border: 1px solid #4d493e; border-radius: .34rem; color: var(--cue); cursor: pointer; list-style: none; white-space: nowrap; }
+    .audio-recorder__details > summary::-webkit-details-marker { display: none; }
+    .audio-recorder__details[open] > summary { border-color: var(--cue); }
+    .audio-recorder__tray {
+      position: absolute;
+      top: calc(100% + .35rem);
+      right: 0;
+      z-index: 38;
+      width: min(36rem, calc(100vw - 2rem));
+      max-height: 62vh;
+      overflow-y: auto;
+      padding: .65rem .75rem;
+      background: rgba(20, 20, 17, .98);
+      border: 1px solid #595448;
+      border-radius: .48rem;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .65);
+    }
+    .audio-recorder__caption { margin: 0 0 .45rem; font-size: .7rem; color: var(--muted); line-height: 1.35; }
+    .audio-recorder ol { margin: 0; padding-left: 1.2rem; }
+    .audio-recorder li { margin-top: .45rem; padding-bottom: .45rem; border-bottom: 1px solid #2e2c26; }
+    .audio-recorder li:last-child { border-bottom: 0; padding-bottom: 0; }
+    .audio-recorder__take-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+    .audio-recorder__take-meta { margin: .25rem 0 .2rem; font-size: .69rem; color: var(--muted); }
+    .audio-recorder__export-bundle { color: #171713 !important; background: var(--amber) !important; border-color: var(--amber) !important; font-weight: 700; }
+    .audio-recorder__individual { margin-top: .3rem; }
+    .audio-recorder__individual summary { color: var(--muted); font-size: .69rem; cursor: pointer; }
+    .audio-recorder__individual-grid { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; }
+    .audio-recorder li button { margin: 0; }
+    .audio-recorder input { max-width: 100%; box-sizing: border-box; padding: .28rem .4rem; color: var(--ink); background: #181815; border: 1px solid #5c574b; border-radius: .25rem; font-size: .74rem; }
+    .audio-recorder__dirty { margin: .3rem 0 .15rem; color: var(--amber); font-size: .7rem; }
+    .audio-recorder__dirty[hidden] { display: none; }
+    .audio-recorder__markers { display: grid; gap: .35rem; margin: .45rem 0 .35rem; padding: .45rem .55rem; background: #1b1a16; border: 1px solid #4d493f; border-radius: .35rem; }
+    .audio-recorder__recall-note { margin: 0; color: var(--muted); font-size: .68rem; line-height: 1.35; }
+    .audio-recorder__marker { display: flex; flex-wrap: wrap; gap: .3rem .4rem; align-items: center; }
+    .audio-recorder__marker-time { min-width: 3.1rem; color: var(--amber); font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .audio-recorder__marker-label { flex: 1 1 8rem; min-width: 6.5rem; }
+    .audio-recorder__marker-note { flex: 2 1 13rem; min-width: 10rem; }
+    .audio-recorder__marker-recall { margin: 0 !important; }
+    .audio-recorder__marker-tag { color: var(--muted); font-size: .66rem; letter-spacing: .04em; text-transform: uppercase; }
     body[data-mode="perform"] .audio-recorder__details { display: none; }
   </style>
 </head>
@@ -1430,41 +2215,95 @@
     <div class="app-title">
       <p class="app-title__kicker">Local · offline · schema-driven</p>
       <h1>Moog Three-Tier Practice Rack</h1>
-      <p>DFAM · Mother-32 · Subharmonicon</p>
     </div>
     <nav class="toolbar" aria-label="Project controls">
-      <button id="startAudioBtn" type="button">Start Audio</button>
-      <button id="undoBtn" type="button" disabled>Undo</button>
-      <button id="redoBtn" type="button" disabled>Redo</button>
-      <button id="keepBtn" type="button">Keep this sound</button>
-      <button id="returnBtn" type="button" disabled>Return</button>
-      <button id="saveBtn" type="button">Save Local</button>
-      <button id="loadBtn" type="button">Load Local</button>
-      <button id="exportBtn" type="button">Export JSON</button>
-      <button id="importBtn" type="button">Import JSON</button>
-      <button id="clearBtn" type="button">Clear Cables</button>
-      <button id="modeBtn" type="button">Switch to Perform</button>
-      <button id="wiringBtn" type="button" aria-pressed="false">Show wiring</button>
+      <div class="toolbar-group" role="group" aria-label="Audio and mode">
+        <button id="startAudioBtn" type="button" title="Start or pause audio (Shift+Space)" aria-keyshortcuts="Shift+Space">Start Audio</button>
+        <button id="modeBtn" type="button" title="Toggle Practice and Perform modes (Shift+P)" aria-keyshortcuts="Shift+P">Switch to Perform</button>
+      </div>
+      <div class="toolbar-group" role="group" aria-label="Session history">
+        <button id="undoBtn" type="button" disabled>Undo</button>
+        <button id="redoBtn" type="button" disabled>Redo</button>
+        <button id="keepBtn" type="button" title="Keep current sound as session checkpoint (Shift+K)" aria-keyshortcuts="Shift+K">Keep this sound</button>
+        <button id="returnBtn" type="button" disabled aria-keyshortcuts="Shift+R">Return</button>
+      </div>
+      <div class="toolbar-group" role="group" aria-label="Rack tools and MIDI">
+        <button id="wiringBtn" type="button" aria-pressed="false" title="Toggle internal wiring overlay (Shift+W)" aria-keyshortcuts="Shift+W">Show wiring</button>
+        <button id="traceBtn" type="button" aria-pressed="false" title="Animate cable direction and trace connected signal routes (Shift+T)" aria-keyshortcuts="Shift+T">Trace signal</button>
+        <button id="midiBtn" type="button" aria-pressed="false" title="Connect a Web MIDI controller to Mother-32 and Subharmonicon">Connect MIDI</button>
+        <select id="midiTarget" aria-label="MIDI target" hidden>
+          <option value="both">MIDI: M-32 + Sub</option>
+          <option value="mother32">MIDI: Mother-32</option>
+          <option value="subharmonicon">MIDI: Subharmonicon</option>
+        </select>
+        <select id="midiChannel" aria-label="MIDI channel" hidden>
+          <option value="all">Ch: All</option>
+          <option value="0">Ch: 1</option>
+          <option value="1">Ch: 2</option>
+          <option value="2">Ch: 3</option>
+          <option value="3">Ch: 4</option>
+          <option value="4">Ch: 5</option>
+          <option value="5">Ch: 6</option>
+          <option value="6">Ch: 7</option>
+          <option value="7">Ch: 8</option>
+          <option value="8">Ch: 9</option>
+          <option value="9">Ch: 10</option>
+          <option value="10">Ch: 11</option>
+          <option value="11">Ch: 12</option>
+          <option value="12">Ch: 13</option>
+          <option value="13">Ch: 14</option>
+          <option value="14">Ch: 15</option>
+          <option value="15">Ch: 16</option>
+        </select>
+      </div>
+      <details id="projectMenu" class="toolbar-menu">
+        <summary class="toolbar-menu__trigger">Project</summary>
+        <div class="toolbar-menu__panel" role="group" aria-label="Project storage and cables">
+          <button id="saveBtn" type="button">Save Local</button>
+          <button id="loadBtn" type="button">Load Local</button>
+          <button id="saveSnapshotMenuBtn" type="button">Save Snapshot…</button>
+          <button id="exportBtn" type="button">Export JSON</button>
+          <button id="importBtn" type="button">Import JSON</button>
+          <div class="toolbar-menu__divider" aria-hidden="true"></div>
+          <button id="clearBtn" type="button">Clear Cables</button>
+        </div>
+      </details>
       <input id="importInput" type="file" accept="application/json,.json">
+    </nav>
+    <nav class="rack-nav" aria-label="Rack navigation and view">
+      <div class="rack-nav__group" role="group" aria-label="Jump to section">
+        <span class="rack-nav__label">Jump</span>
+        <button id="navRecorderBtn" type="button" data-nav-target="recorder" title="Jump to Record bar" hidden>Record</button>
+        <button id="navDfamBtn" type="button" data-nav-target="dfam" data-active="true" title="Jump to DFAM (Shift+1)" aria-keyshortcuts="Shift+1">DFAM</button>
+        <button id="navMother32Btn" type="button" data-nav-target="mother32" title="Jump to Mother-32 (Shift+2)" aria-keyshortcuts="Shift+2">Mother-32</button>
+        <button id="navSubharmoniconBtn" type="button" data-nav-target="subharmonicon" title="Jump to Subharmonicon (Shift+3)" aria-keyshortcuts="Shift+3">Subharmonicon</button>
+      </div>
+      <section id="audioRecorder" class="audio-recorder" aria-label="Audio recording">
+        <div class="audio-recorder__bar">
+          <h2>Rec</h2>
+          <button type="button" data-record title="Record mix and all three synth stems">Record</button>
+          <button type="button" data-mark disabled title="Mark this moment (M while recording)" aria-keyshortcuts="m">Mark</button>
+          <button type="button" data-stop disabled>Stop</button>
+          <p data-status role="status">Ready</p>
+        </div>
+        <details class="audio-recorder__details" data-details>
+          <summary>Takes <span data-take-count></span></summary>
+          <div class="audio-recorder__tray">
+            <p class="audio-recorder__caption">24-bit mono stems stay in this tab until exported (up to 5 min / 192 MiB shared; not normalized).</p>
+            <ol data-takes aria-label="Recorded takes"></ol>
+          </div>
+        </details>
+      </section>
+      <div class="rack-nav__group" role="group" aria-label="Rack layout">
+        <button id="fitAllBtn" class="rack-nav__toggle" type="button" aria-pressed="false" title="Scale all three synths to fit on one screen (Shift+0)" aria-keyshortcuts="Shift+0">Fit all 3</button>
+        <button id="toggleInspectorBtn" class="rack-nav__toggle" type="button" aria-pressed="false" title="Hide or show the right inspector panel (Shift+I)" aria-keyshortcuts="Shift+I">Hide panel</button>
+      </div>
     </nav>
   </header>
 
-  <section id="audioRecorder" class="audio-recorder" aria-label="Audio recording">
-    <div class="audio-recorder__bar">
-      <h2>Record</h2>
-      <button type="button" data-record>Record mix + stems</button>
-      <button type="button" data-stop disabled>Stop recording</button>
-      <p data-status role="status">Ready · up to 5 minutes per take</p>
-    </div>
-    <details class="audio-recorder__details" data-details>
-      <summary>Takes and WAV export <span data-take-count></span></summary>
-      <p>Audio-only takes stay in this page until you export them. Reloading or closing loses them; Save Local / Export JSON does not include recordings. Each mono 24-bit WAV starts at the same time. Lower levels if clipping is reported; exports are not normalized.</p>
-      <p>Stems capture each instrument’s output, including audio patched into it. Recording does not stop or reset the synths. Higher sample rates and saved takes reduce available recording time. Takes share 192 MiB of audio storage in this page.</p>
-      <ol data-takes aria-label="Recorded takes"></ol>
-    </details>
-  </section>
-
   <div id="targetLocator" class="target-locator-layer"></div>
+
+  <div id="signalTraceBar" class="signal-trace-bar" role="status" aria-live="polite" hidden></div>
 
   <main class="workspace">
     <div id="rackShell" class="rack-shell">
@@ -1472,27 +2311,52 @@
       <svg id="cableLayer" aria-label="Patch cables" preserveAspectRatio="none"></svg>
     </div>
 
-    <aside class="inspector" aria-label="Runtime information">
-      <section class="card" aria-live="polite">
-        <h2>Status</h2>
-        <p id="statusText">Loading local runtime contract…</p>
-      </section>
-      <section id="patchAssist" class="card card--patch-assist" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <aside id="inspectorPanel" class="inspector" data-active-tab="play" aria-label="Runtime information">
+      <div class="inspector-status" aria-live="polite">
+        <div class="inspector-status__row">
+          <p id="statusText" class="inspector-status__text">Loading local runtime contract…</p>
+          <span id="audioStatus" class="status-pill">Audio idle</span>
+        </div>
+        <section id="performanceCard" class="card card--performance" data-meter-state="idle" title="Post-output sample peak. Lightweight safety tap remains active in Perform mode; dBTP awaits hardware calibration.">
+          <div class="performance-meter" aria-hidden="true"><span id="performanceMeterFill" class="performance-meter__fill"></span></div>
+          <div class="inspector-status__meter-row">
+            <output id="performanceMeterReadout" class="performance-readout" aria-live="off" aria-label="Rack sample peak">Audio idle</output>
+            <div id="statusStemPills" class="status-stems" aria-label="Live synth activity">
+              <button type="button" class="status-stem" data-stem="dfam" data-state="idle" title="Inspect DFAM in Sound tab"><span class="status-stem__dot"></span>DFAM</button>
+              <button type="button" class="status-stem" data-stem="mother32" data-state="idle" title="Inspect Mother-32 in Sound tab"><span class="status-stem__dot"></span>M-32</button>
+              <button type="button" class="status-stem" data-stem="subharmonicon" data-state="idle" title="Inspect Subharmonicon in Sound tab"><span class="status-stem__dot"></span>SUB</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <nav id="inspectorTabs" class="inspector-tabs" role="tablist" aria-label="Inspector sections">
+        <button type="button" class="inspector-tab" role="tab" data-inspector-tab="play" aria-selected="true">Play</button>
+        <button type="button" class="inspector-tab" role="tab" data-inspector-tab="sound" aria-selected="false">Sound<span id="soundTabDot" class="inspector-tab__dot" hidden></span></button>
+        <button type="button" class="inspector-tab" role="tab" data-inspector-tab="more" aria-selected="false">More<span id="moreTabDot" class="inspector-tab__dot inspector-tab__dot--cue" hidden></span></button>
+      </nav>
+      <div id="inspectorBody" class="inspector-body">
+      <section id="patchAssist" class="card card--patch-assist" data-inspector-pane="play" role="status" aria-live="polite" aria-atomic="true" hidden>
         <div class="card__heading">
           <h2>Cable armed</h2>
           <button id="cancelPatchBtn" class="patch-cancel" type="button">Cancel</button>
         </div>
         <p id="patchAssistText">Choose a highlighted input.</p>
+        <div id="patchAssistNav" class="patch-assist-nav" aria-label="Jump to synthesizer while patching">
+          <button type="button" data-patch-jump="dfam">DFAM</button>
+          <button type="button" data-patch-jump="mother32">Mother-32</button>
+          <button type="button" data-patch-jump="subharmonicon">Subharmonicon</button>
+          <button type="button" data-patch-fit="true" aria-pressed="false">Fit all 3</button>
+        </div>
         <p id="patchAssistLegend" class="fine-print patch-assist-legend">
-          <span><i style="background: var(--amber)"></i>fits your patch</span>
-          <span><i style="background: #fff3c1"></i>natural match</span>
+          <span><i style="background: var(--cue)"></i>fits your patch</span>
+          <span><i style="background: var(--cue-hi)"></i>natural match</span>
           <span><i style="background: #77737a"></i>creative</span>
           <span><i style="background: var(--red)"></i>already has a cable</span>
-          · hover a jack for why
+          · hover or focus a jack for why
         </p>
         <ul id="patchAssistSuggestions" class="patch-suggestions" aria-label="Connections that fit your patch" hidden></ul>
       </section>
-      <div id="hintDock" class="hint-dock">
+      <div id="hintDock" class="hint-dock" data-inspector-pane="play">
       <section id="hintCard" class="card card--hint" role="status" aria-live="polite" aria-atomic="true" hidden>
         <div class="card__heading">
           <h2 id="hintTitle">Try next</h2>
@@ -1526,69 +2390,41 @@
         </details>
       </section>
       </div>
-      <section id="experimentCard" class="card card--experiment" aria-label="Listening experiment">
-        <h2>Listening experiment</h2>
-        <label for="experimentSelect">Choose a comparison
-          <select id="experimentSelect"></select>
-        </label>
-        <p id="experimentIntro" class="fine-print"></p>
-        <output id="experimentStatus" aria-live="polite"></output>
-        <ul id="experimentBlockers"></ul>
-        <label id="experimentPredictionField" class="experiment-prediction" for="experimentPrediction" hidden>
-          <span id="experimentPredictionPrompt"></span>
-          <select id="experimentPrediction"></select>
-        </label>
-        <p id="experimentInstruction" class="fine-print"></p>
-        <div class="experiment-actions">
-          <button id="experimentStartBtn" type="button">Start experiment</button>
-          <button id="experimentShowBtn" type="button" hidden>Show VCF EG Amount</button>
-          <button id="experimentCompareBtn" type="button" hidden>Compare baseline</button>
-          <button id="experimentKeepBtn" type="button" hidden>Keep changed sound</button>
-          <button id="experimentRestoreBtn" type="button" hidden>Restore baseline</button>
-        </div>
+      <section id="recapCard" class="card card--recap" data-inspector-pane="more" aria-label="Session recap and progress">
+        <details class="card__disclosure" open>
+          <summary class="card__summary"><h2>Session recap &amp; progress</h2></summary>
+          <div class="card__disclosure-body">
+            <p id="recapSummary" class="recap-summary">Start playing or patching to build a session recap.</p>
+            <p id="recapMeta" class="recap-meta"></p>
+            <div id="recapSkills" class="recap-skills" aria-label="Techniques practiced"></div>
+            <div id="recapNext" class="recap-next" hidden></div>
+            <div class="recap-actions">
+              <button id="copyRecapBtn" type="button">Copy session notes</button>
+              <button id="refreshRecapBtn" type="button">Refresh</button>
+            </div>
+          </div>
+        </details>
       </section>
-      <section id="intentCard" class="card card--intent" aria-label="Musical intentions">
-        <h2>Musical intentions</h2>
-        <p class="fine-print">Optional. Each one proposes settings you can read before you accept them, and applying one is a single step you can undo. Cables, transport, patterns, and output levels are never changed.</p>
-        <div id="intentButtons" class="intent-buttons"></div>
-        <div class="intent-controls">
-          <label for="intentScope">Scope
-            <select id="intentScope">
-              <option value="rack">Whole rack</option>
-              <option value="dfam">DFAM</option>
-              <option value="mother32">Mother-32</option>
-              <option value="subharmonicon">Subharmonicon</option>
-            </select>
-          </label>
-          <fieldset id="intentLocks" class="intent-locks">
-            <legend>Hold still</legend>
-          </fieldset>
-        </div>
-        <output id="intentStatus" class="fine-print" aria-live="polite"></output>
-        <ol id="intentProposals" class="intent-proposals"></ol>
+      <section id="snapshotCard" class="card card--snapshots" data-inspector-pane="more" aria-label="Patch snapshots">
+        <details class="card__disclosure" open>
+          <summary class="card__summary"><h2>Patch snapshots</h2></summary>
+          <div class="card__disclosure-body">
+            <form id="snapshotForm" class="snapshot-form">
+              <input id="snapshotNameInput" type="text" maxlength="60" placeholder="Name this patch (e.g. Dark polyloop)" aria-label="Snapshot name">
+              <button id="saveSnapshotBtn" type="submit">Save</button>
+            </form>
+            <p id="snapshotEmpty" class="fine-print">Save up to 12 named rack states in this browser. Loading any snapshot is a single Undo step.</p>
+            <ul id="snapshotList" class="snapshot-list" aria-label="Saved patch snapshots"></ul>
+          </div>
+        </details>
       </section>
-      <section id="recipeCard" class="card card--recipes">
-        <div class="card__heading">
-          <h2>Patch all three</h2>
-          <button id="stopRecipeBtn" class="patch-cancel" type="button" hidden>Stop guide</button>
-        </div>
-        <p id="recipeIntro" class="fine-print">Guided patches that connect DFAM, Mother-32, and Subharmonicon. The coach checks each step on the rack and points at the next one.</p>
-        <ol id="recipeSteps" class="recipe-steps" hidden></ol>
-        <div id="recipePathways" class="recipe-pathways" hidden></div>
-        <div id="recipeList" class="recipe-list"></div>
-      </section>
-      <section id="performanceCard" class="card card--performance" data-meter-state="idle">
-        <h2>Live rack level</h2>
-        <div class="performance-meter" aria-hidden="true"><span id="performanceMeterFill" class="performance-meter__fill"></span></div>
-        <output id="performanceMeterReadout" class="performance-readout" aria-live="off" aria-label="Rack sample peak">Audio idle</output>
-        <p class="fine-print">Post-output sample peak. This lightweight safety tap remains active in Perform mode; dBTP awaits hardware calibration.</p>
-      </section>
-      <section id="phraseCard" class="card card--phrase">
+      <section id="phraseCard" class="card card--phrase" data-inspector-pane="more">
         <h2>Subharmonicon structure</h2>
         <output id="repeatHorizonReadout" class="phrase-readout" aria-live="polite"></output>
+        <output id="subharmonicRatiosReadout" class="phrase-note phrase-ratios" aria-live="off"></output>
         <small class="phrase-note">Structural reset of the rhythm generators and both four-step sequencers; the audible loop may be shorter.</small>
       </section>
-      <section id="analysisCard" class="card card--analysis">
+      <section id="analysisCard" class="card card--analysis" data-inspector-pane="sound" data-analysis-view="all">
         <h2>Sound analysis</h2>
         <div class="analysis-tabs" role="tablist" aria-label="Analysis source">
           <button class="analysis-tab" type="button" role="tab" data-analysis-source="dfam" aria-selected="false">DFAM</button>
@@ -1596,57 +2432,153 @@
           <button class="analysis-tab" type="button" role="tab" data-analysis-source="subharmonicon" aria-selected="false">SUB</button>
           <button class="analysis-tab" type="button" role="tab" data-analysis-source="mix" aria-selected="true">MIX</button>
         </div>
+        <div class="analysis-views" role="group" aria-label="Analysis displays">
+          <button class="analysis-view-btn" type="button" data-analysis-view="all" aria-pressed="true">All</button>
+          <button class="analysis-view-btn" type="button" data-analysis-view="scope" aria-pressed="false">Scope</button>
+          <button class="analysis-view-btn" type="button" data-analysis-view="spectrum" aria-pressed="false">Spectrum</button>
+          <button class="analysis-view-btn" type="button" data-analysis-view="spectrogram" aria-pressed="false">History</button>
+        </div>
         <div class="analysis-stack">
-          <figure class="analysis-view">
+          <figure class="analysis-view" data-view="scope">
             <figcaption><span>Oscilloscope</span><span>triggered · ±10V</span></figcaption>
             <canvas id="scopeCanvas" class="analysis-canvas" aria-label="Triggered voltage waveform"></canvas>
           </figure>
-          <figure class="analysis-view">
+          <figure class="analysis-view" data-view="spectrum">
             <figcaption><span>Spectrum</span><span>20Hz–20kHz · peak hold</span></figcaption>
             <canvas id="spectrumCanvas" class="analysis-canvas" aria-label="Log-frequency spectrum"></canvas>
           </figure>
-          <figure class="analysis-view">
+          <figure class="analysis-view" data-view="spectrogram">
             <figcaption><span>Spectrogram</span><span>~10 second history</span></figcaption>
             <canvas id="spectrogramCanvas" class="analysis-canvas" aria-label="Scrolling log-frequency spectrogram"></canvas>
           </figure>
         </div>
-        <output id="analysisReadout" class="analysis-readout" aria-live="polite">Start audio to inspect the rack.</output>
-      </section>
-      <section id="coachCard" class="card card--coach">
-        <h2>Coaching</h2>
-        <div class="coach-controls">
-          <label for="guidanceSelect">Guidance
-            <select id="guidanceSelect">
-              <option value="off">Off</option>
-              <option value="coach">Coach</option>
-              <option value="teach">Teach</option>
-            </select>
-          </label>
-          <button id="resetCoachBtn" type="button">Reset progress</button>
+        <output id="analysisReadout" class="analysis-readout" aria-live="off" aria-label="Sound analysis readout">Start audio to inspect the rack.</output>
+        <div id="analysisStemMeters" class="analysis-stems" aria-label="Per-synth live levels">
+          <button type="button" class="analysis-stem" data-stem="dfam" data-active="false" data-selected="false">
+            <span class="analysis-stem__head"><span class="analysis-stem__name">DFAM</span><span class="analysis-stem__db">idle</span></span>
+            <span class="analysis-stem__bar"><span class="analysis-stem__fill"></span></span>
+          </button>
+          <button type="button" class="analysis-stem" data-stem="mother32" data-active="false" data-selected="false">
+            <span class="analysis-stem__head"><span class="analysis-stem__name">M-32</span><span class="analysis-stem__db">idle</span></span>
+            <span class="analysis-stem__bar"><span class="analysis-stem__fill"></span></span>
+          </button>
+          <button type="button" class="analysis-stem" data-stem="subharmonicon" data-active="false" data-selected="false">
+            <span class="analysis-stem__head"><span class="analysis-stem__name">SUB</span><span class="analysis-stem__db">idle</span></span>
+            <span class="analysis-stem__bar"><span class="analysis-stem__fill"></span></span>
+          </button>
         </div>
-        <p id="coachProgress" class="fine-print"></p>
+        <div id="analysisInsights" class="analysis-insights" aria-live="polite"></div>
       </section>
-      <section class="card">
-        <h2>Project state</h2>
-        <div id="stateSummary" class="state-summary"></div>
+      <section id="experimentCard" class="card card--experiment" data-inspector-pane="sound" aria-label="Listening experiment">
+        <details class="card__disclosure">
+          <summary class="card__summary"><h2>Listening experiment</h2></summary>
+          <div class="card__disclosure-body">
+            <label for="experimentSelect">Choose a comparison
+              <select id="experimentSelect"></select>
+            </label>
+            <p id="experimentIntro" class="fine-print"></p>
+            <output id="experimentStatus" aria-live="polite"></output>
+            <ul id="experimentBlockers"></ul>
+            <label id="experimentPredictionField" class="experiment-prediction" for="experimentPrediction" hidden>
+              <span id="experimentPredictionPrompt"></span>
+              <select id="experimentPrediction"></select>
+            </label>
+            <p id="experimentInstruction" class="fine-print"></p>
+            <div class="experiment-actions">
+              <button id="experimentStartBtn" type="button">Start experiment</button>
+              <button id="experimentShowBtn" type="button" hidden>Show VCF EG Amount</button>
+              <button id="experimentCompareBtn" type="button" hidden>Compare baseline</button>
+              <button id="experimentKeepBtn" type="button" hidden>Keep changed sound</button>
+              <button id="experimentRestoreBtn" type="button" hidden>Restore baseline</button>
+            </div>
+          </div>
+        </details>
       </section>
-      <section class="card">
-        <h2>Audio engine</h2>
-        <p id="audioStatus">Audio idle</p>
-        <p class="fine-print">All three instruments (DFAM, Mother-32, Subharmonicon) are live. Every model remains provisional and unmeasured until calibrated against physical hardware.</p>
+      <section id="intentCard" class="card card--intent" data-inspector-pane="play" aria-label="Musical intentions">
+        <details class="card__disclosure">
+          <summary class="card__summary"><h2>Musical intentions</h2></summary>
+          <div class="card__disclosure-body">
+            <p class="fine-print">Optional. Each one proposes settings you can read before you accept them, and applying one is a single step you can undo. Cables, transport, patterns, and output levels are never changed.</p>
+            <div id="intentButtons" class="intent-buttons"></div>
+            <div class="intent-controls">
+              <label for="intentScope">Scope
+                <select id="intentScope">
+                  <option value="rack">Whole rack</option>
+                  <option value="dfam">DFAM</option>
+                  <option value="mother32">Mother-32</option>
+                  <option value="subharmonicon">Subharmonicon</option>
+                </select>
+              </label>
+              <fieldset id="intentLocks" class="intent-locks">
+                <legend>Hold still</legend>
+              </fieldset>
+              <label class="intent-cable-opt">
+                <input id="intentIncludeCable" type="checkbox">
+                Include a patch cable
+              </label>
+            </div>
+            <div class="intent-status-row">
+              <output id="intentStatus" class="fine-print" aria-live="polite"></output>
+              <button id="intentRefreshBtn" class="intent-refresh" type="button" hidden>Refresh draw</button>
+            </div>
+            <div id="intentAudioNote" class="intent-audio-note" hidden></div>
+            <ol id="intentProposals" class="intent-proposals"></ol>
+          </div>
+        </details>
       </section>
-      <section class="card card--help">
-        <h2>Patching</h2>
-        <div class="legend">
-          <span><i class="legend__out"></i> outlined socket: output</span>
-          <span><i></i> grey socket: input</span>
-        </div>
-        <p style="margin-top:.7rem">Choose an output, then any input—including one on the same instrument. Click a cable to remove it. Hover a jack for voltage and routing notes.</p>
+      <section id="recipeCard" class="card card--recipes" data-inspector-pane="play">
+        <details class="card__disclosure" open>
+          <summary class="card__summary"><h2>Patch all three</h2></summary>
+          <div class="card__disclosure-body">
+            <div class="card__disclosure-actions">
+              <button id="stopRecipeBtn" class="patch-cancel" type="button" hidden>Stop guide</button>
+            </div>
+            <p id="recipeIntro" class="fine-print">Guided patches that connect DFAM, Mother-32, and Subharmonicon. The coach checks each step on the rack and points at the next one.</p>
+            <ol id="recipeSteps" class="recipe-steps" hidden></ol>
+            <div id="recipePathways" class="recipe-pathways" hidden></div>
+            <div id="recipeList" class="recipe-list"></div>
+          </div>
+        </details>
       </section>
-      <section class="card card--help">
-        <h2>No server</h2>
-        <p>Everything on this page is loaded from the local folder. There is no account, backend, telemetry, CDN, package install, or runtime network request.</p>
+      <section id="coachCard" class="card card--coach" data-inspector-pane="more">
+        <details class="card__disclosure">
+          <summary class="card__summary"><h2>Coaching</h2></summary>
+          <div class="card__disclosure-body">
+            <div class="coach-controls">
+              <label for="guidanceSelect">Guidance
+                <select id="guidanceSelect">
+                  <option value="off">Off</option>
+                  <option value="coach">Coach</option>
+                  <option value="teach">Teach</option>
+                </select>
+              </label>
+              <button id="resetCoachBtn" type="button">Reset progress</button>
+            </div>
+            <p id="coachProgress" class="fine-print"></p>
+          </div>
+        </details>
       </section>
+      <section class="card card--info" data-inspector-pane="more">
+        <details class="card__disclosure">
+          <summary class="card__summary"><h2>Rack info &amp; patching</h2></summary>
+          <div class="card__disclosure-body">
+            <div id="stateSummary" class="state-summary"></div>
+            <div class="info-section card--help">
+              <h3>Patching</h3>
+              <div class="legend">
+                <span><i class="legend__out"></i> outlined socket: output</span>
+                <span><i></i> grey socket: input</span>
+              </div>
+              <p style="margin-top:.55rem">Choose an output, then any input, including one on the same instrument. Click a cable to remove it. Hover or focus a jack for voltage and routing notes.</p>
+            </div>
+            <div class="info-section card--help">
+              <h3>Local offline runtime</h3>
+              <p class="fine-print">All three instruments (DFAM, Mother-32, Subharmonicon) are live. Every model remains provisional and unmeasured until calibrated against physical hardware. Everything on this page is loaded from the local folder with no account, backend, telemetry, CDN, package install, or runtime network request.</p>
+            </div>
+          </div>
+        </details>
+      </section>
+      </div>
     </aside>
   </main>
 
@@ -1661,6 +2593,7 @@
   <script src="app/worklet-source.js"></script>
   <script src="app/audio-recorder.js"></script>
   <script src="app/signal-flow.js"></script>
+  <script src="app/rack-tools.js"></script>
   <script src="app/app.js"></script>
 </body>
 </html>

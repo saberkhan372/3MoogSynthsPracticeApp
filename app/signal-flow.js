@@ -123,8 +123,9 @@
       return element;
     };
 
-    function draw(layer, bounds, state) {
+    function draw(layer, bounds, state, options = {}) {
       if (!enabled) return;
+      const previewTarget = options?.previewTarget ?? null;
       for (const entry of flow.wiring(state)) {
         const to = jackAnchor({ instrumentId: entry.instrumentId, jackId: entry.to }, bounds);
         if (!to) continue;
@@ -140,12 +141,20 @@
         const cy = Math.min(from.y, to.y) - lift;
         const midX = (from.x + 2 * cx + to.x) / 4;
         const midY = (from.y + 2 * cy + to.y) / 4;
+        const willReplace = entry.status === 'active' && Boolean(
+          previewTarget &&
+          previewTarget.instrumentId === entry.instrumentId &&
+          previewTarget.jackId === entry.to
+        );
         const group = node('g', {
-          class: `wiring-group wiring-group--${entry.status}`,
+          class: `wiring-group wiring-group--${entry.status}${willReplace ? ' wiring-group--will-replace' : ''}`,
           'data-wiring-id': entry.id,
-          'data-status': entry.status
+          'data-status': entry.status,
+          ...(willReplace ? { 'data-will-replace': 'true' } : {})
         });
-        const title = node('title', {}, `${entry.label}: ${entry.reason}`);
+        const title = node('title', {}, willReplace
+          ? `${entry.label}: patching here will replace this internal connection`
+          : `${entry.label}: ${entry.reason}`);
         group.append(
           title,
           node('path', {
@@ -164,7 +173,9 @@
         // Short jack-to-jack lines sit inside the dense patchbay grid, where a label would
         // cover printed jack names; their hover tooltip and <title> carry the explanation.
         if (distance >= 70) {
-          const text = entry.status === 'dormant' ? `${entry.label} · off` : entry.label;
+          const text = willReplace
+            ? `${entry.label} · will replace`
+            : entry.status === 'dormant' ? `${entry.label} · off` : entry.label;
           group.append(node('text', {
             class: `wiring-label wiring-label--${entry.status}`,
             x: midX,

@@ -11,6 +11,12 @@
   // Unacknowledged 4096-frame chunks tolerated before capture stops: about 2.7 s of 48 kHz
   // audio, so a brief main-thread stall (GC, heavy drawing) does not end a jam.
   const BACKPRESSURE_CHUNKS = 32;
+  const MAX_MARKERS = 40;
+  const MAX_MARKER_LABEL = 80;
+  const MAX_MARKER_NOTE = 280;
+  const MAX_MARKER_BYTES = 2 * 1024 * 1024;
+  const PATCH_LOG_SCHEMA_VERSION = 2;
+  const SETTINGS_RECALL_NOTE = 'Settings recall restores controls, cables, and Mother-32 patterns via Undo; oscillator phase, envelopes, held notes, and delay memory are not reconstructed.';
 
   // Serialized into an embedded worklet module; keep this function self-contained.
   function registerCapture() {
@@ -132,6 +138,73 @@
     return `${minutes}:${(seconds - minutes * 60).toFixed(1).padStart(4, '0')}`;
   }
 
+  function cloneValue(value) {
+    if (value === null || value === undefined) return value;
+    return typeof structuredClone === 'function'
+      ? structuredClone(value)
+      : JSON.parse(JSON.stringify(value));
+  }
+
+  function utf8ByteLength(text) {
+    if (typeof TextEncoder === 'function') return new TextEncoder().encode(text).byteLength;
+    return unescape(encodeURIComponent(text)).length;
+  }
+
+  function clampText(text, maxLength) {
+    return String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLength);
+  }
+
+  function appendMarker(markers, { id, seconds, label, note = '', state = null },
+    { maxMarkers = MAX_MARKERS, maxBytes = MAX_MARKER_BYTES, validateSnapshot } = {}) {
+    if (!Array.isArray(markers)) throw new Error('Markers list must be an array.');
+    if (markers.length >= maxMarkers) {
+      return { ok: false, reason: `Marker limit reached (${maxMarkers} per take).` };
+    }
+    const cleanSeconds = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000) / 1000) : 0;
+    const cleanLabel = clampText(label, MAX_MARKER_LABEL) || `Marker ${markers.length + 1}`;
+    const cleanNote = clampText(note, MAX_MARKER_NOTE);
+    let cleanState = null;
+    if (state !== null && state !== undefined) {
+      cleanState = cloneValue(typeof validateSnapshot === 'function' ? validateSnapshot(cloneValue(state)) : state);
+    }
+    const marker = {
+      id: id ?? markers.length + 1,
+      seconds: cleanSeconds,
+      label: cleanLabel,
+      note: cleanNote,
+      state: cleanState
+    };
+    const nextBytes = utf8ByteLength(JSON.stringify([...markers, marker]));
+    if (nextBytes > maxBytes) {
+      return { ok: false, reason: 'Marker metadata limit reached for this take.' };
+    }
+    markers.push(marker);
+    return { ok: true, marker, bytes: nextBytes };
+  }
+
+  function normalizePatchLog(parsed) {
+    if (!parsed || typeof parsed !== 'object' || parsed.format !== 'moog-rack-patch-log') {
+      throw new Error('Not a Moog rack patch log.');
+    }
+    if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== PATCH_LOG_SCHEMA_VERSION) {
+      throw new Error(`Unsupported patch log schema version: ${parsed.schemaVersion}.`);
+    }
+    const markers = Array.isArray(parsed.markers)
+      ? parsed.markers.map((marker, index) => ({
+        id: marker?.id ?? index + 1,
+        seconds: Number.isFinite(marker?.seconds) ? Math.max(0, marker.seconds) : 0,
+        label: clampText(marker?.label, MAX_MARKER_LABEL) || `Marker ${index + 1}`,
+        note: clampText(marker?.note, MAX_MARKER_NOTE),
+        state: marker?.state ?? null
+      }))
+      : [];
+    return {
+      ...parsed,
+      events: Array.isArray(parsed.events) ? parsed.events : [],
+      markers
+    };
+  }
+
   function patchLogText(take, describeState) {
     const duration = take.frames / take.sampleRate;
     const lines = [
@@ -143,6 +216,7 @@
       ''
     ];
     const events = take.log ?? [];
+    const markers = Array.isArray(take.markers) ? take.markers : [];
     // A control changed during the take is listed in the snapshots even at its default,
     // so every event's starting value can be read from the starting patch.
     const include = new Set(events
@@ -162,7 +236,25 @@
     if (!events.length) lines.push('  No patching, knob, note, pattern, or transport changes.');
     for (const event of events) lines.push(`  ${eventTime(event)}  ${event.text}`);
     lines.push('');
+    if (markers.length) {
+      lines.push(`Markers (${markers.length})`);
+      for (const marker of markers) {
+        const noteText = marker.note ? ` · ${marker.note}` : '';
+        lines.push(`  ${formatLogTime(marker.seconds)}  ${marker.label}${noteText}`);
+      }
+      lines.push(`  ${SETTINGS_RECALL_NOTE} Full marker settings snapshots are stored in the JSON patch log.`);
+      lines.push('');
+    }
     section('Ending patch', take.finalState);
+    const activity = Array.isArray(take.activity) ? take.activity : [];
+    if (activity.length) {
+      lines.push(`App activity (${activity.length})`);
+      for (const item of activity) {
+        const detail = item.text || item.type || 'activity';
+        lines.push(`  ${formatLogTime(item.seconds ?? 0)}  [${item.kind ?? item.type ?? 'ui'}] ${detail}`);
+      }
+      lines.push('');
+    }
     return `${lines.join('\n').trimEnd()}\n`;
   }
 
@@ -203,31 +295,43 @@
   }
 
   function patchLogJson(take) {
+    const markers = Array.isArray(take.markers) ? take.markers : [];
     return {
       format: 'moog-rack-patch-log',
-      schemaVersion: 1,
+      schemaVersion: PATCH_LOG_SCHEMA_VERSION,
       take: { id: take.id, name: take.name, reason: take.reason ?? null },
       recordedAt: take.recordedAt ?? null,
       sampleRate: take.sampleRate,
       startFrame: Number.isInteger(take.startFrame) ? take.startFrame : null,
       durationSeconds: take.frames / take.sampleRate,
-      timing: 'Event seconds are measured on the main thread against the audio clock, relative to the first captured frame; approximate, not sample-accurate. ' +
+      timing: 'Event and marker seconds are measured on the main thread against the audio clock, relative to the first captured frame; approximate, not sample-accurate. ' +
         'Knob drags also carry startSeconds, when the drag began; their seconds is when it was released. ' +
-        'Merged wheel/key runs retain their individual numeric changes and times in steps.',
+        'Merged wheel/key runs retain their individual numeric changes and times in steps. ' +
+        'Marker snapshots store validated rack settings (controls, cables, Mother-32 patterns) for settings recall, not live DSP phase or held notes.',
       initialState: take.initialState ?? null,
       events: take.log ?? [],
+      markers: markers.map(marker => ({
+        id: marker.id,
+        seconds: marker.seconds,
+        label: marker.label,
+        note: marker.note ?? '',
+        state: marker.state ?? null
+      })),
+      activity: Array.isArray(take.activity) ? take.activity : [],
       finalState: take.finalState ?? null
     };
   }
 
-  function create({ element, ensureAudio, getAudio, getSnapshot, describeState,
-    storageBytes = SESSION_BYTES, maxSeconds = MAX_SECONDS }) {
+  function create({ element, ensureAudio, getAudio, getSnapshot, validateSnapshot, describeState,
+    onRecallMarker, storageBytes = SESSION_BYTES, maxSeconds = MAX_SECONDS,
+    maxMarkers = MAX_MARKERS, maxMarkerBytes = MAX_MARKER_BYTES }) {
     if (!Number.isInteger(storageBytes) || storageBytes < 12 || storageBytes > SESSION_BYTES ||
       !Number.isFinite(maxSeconds) || maxSeconds <= 0 || maxSeconds > MAX_SECONDS) {
       throw new Error('Invalid recorder limits.');
     }
     const record = element.querySelector('[data-record]');
     const stop = element.querySelector('[data-stop]');
+    const markButton = element.querySelector('[data-mark]');
     const status = element.querySelector('[data-status]');
     const list = element.querySelector('[data-takes]');
     const details = element.querySelector('[data-details]');
@@ -245,9 +349,17 @@
     let attachedGains = null;
     const urls = new Set();
     const duration = frames => (frames / (active?.sampleRate || context?.sampleRate || 48000)).toFixed(1);
+    const takeSeconds = contextTime => (active && context && Number.isInteger(active.startFrame)
+      ? Math.round(Math.max(0, (contextTime * active.sampleRate - active.startFrame) / active.sampleRate) * 1000) / 1000
+      : 0);
+    function setStatusMessage(text, { live = true } = {}) {
+      status.setAttribute?.('aria-live', live ? 'polite' : 'off');
+      status.textContent = text;
+    }
     function controls() {
       record.disabled = busy || Boolean(active) || storageBytes - usedBytes < 12 * (context?.sampleRate || 48000);
-      stop.disabled = !active || active.stopping;
+      stop.disabled = !active || Boolean(active.stopping);
+      if (markButton) markButton.disabled = !active || Boolean(active.stopping);
     }
     const fileStem = take => take.name.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || `take-${take.id}`;
     function saveBlob(blob, filename) {
@@ -259,33 +371,243 @@
       // Allow the browser to consume the download before releasing its Blob reference.
       setTimeout(() => { URL.revokeObjectURL(url); urls.delete(url); }, 1000);
     }
+    let exportRootDirHandle = null;
+    const EXPORT_DIR_DB = 'moogs-recorder-prefs';
+    const EXPORT_DIR_STORE = 'handles';
+    const EXPORT_DIR_KEY = 'exportRootDir';
+    function openPrefsDb() {
+      if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+      return new Promise(resolve => {
+        try {
+          const req = indexedDB.open(EXPORT_DIR_DB, 1);
+          req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(EXPORT_DIR_STORE)) req.result.createObjectStore(EXPORT_DIR_STORE); };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+    }
+    async function loadSavedExportDir() {
+      const db = await openPrefsDb();
+      if (!db) return null;
+      return new Promise(resolve => {
+        try {
+          const tx = db.transaction(EXPORT_DIR_STORE, 'readonly');
+          const req = tx.objectStore(EXPORT_DIR_STORE).get(EXPORT_DIR_KEY);
+          req.onsuccess = () => resolve(req.result ?? null);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+    }
+    async function saveExportDir(handle) {
+      const db = await openPrefsDb();
+      if (!db) return;
+      await new Promise(resolve => {
+        try {
+          const tx = db.transaction(EXPORT_DIR_STORE, 'readwrite');
+          tx.objectStore(EXPORT_DIR_STORE).put(handle, EXPORT_DIR_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch { resolve(); }
+      });
+    }
+    if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') {
+      loadSavedExportDir().then(handle => {
+        if (handle) {
+          exportRootDirHandle = handle;
+          if (takes.length) renderTakes();
+        }
+      }).catch(() => {});
+    }
+    const CRC32_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+    function crc32Bytes(bytes) {
+      let crc = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+    function encodeZip(entries) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+      for (const entry of entries) {
+        const nameBytes = encoder.encode(entry.name);
+        const data = entry.bytes;
+        const crc = crc32Bytes(data);
+        const localHeader = new ArrayBuffer(30);
+        const lv = new DataView(localHeader);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        localParts.push(new Uint8Array(localHeader), nameBytes, data);
+
+        const centralHeader = new ArrayBuffer(46);
+        const cv = new DataView(centralHeader);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, offset, true);
+        centralParts.push(new Uint8Array(centralHeader), nameBytes);
+        offset += 30 + nameBytes.length + data.length;
+      }
+      let centralSize = 0;
+      for (const part of centralParts) centralSize += part.length;
+      const eocd = new ArrayBuffer(22);
+      const ev = new DataView(eocd);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, entries.length, true);
+      ev.setUint16(10, entries.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+    }
+    async function buildTakeExportEntries(take) {
+      const stem = fileStem(take);
+      const encoder = new TextEncoder();
+      const entries = [];
+      for (let channel = 0; channel < CHANNELS.length; channel++) {
+        const blob = wavBlob(take, channel);
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        entries.push({ filename: `${stem}-${CHANNELS[channel]}.wav`, name: `${stem}/${stem}-${CHANNELS[channel]}.wav`, bytes });
+      }
+      entries.push({
+        filename: `${stem}-patch-log.txt`,
+        name: `${stem}/${stem}-patch-log.txt`,
+        bytes: encoder.encode(patchLogText(take, describeState))
+      });
+      entries.push({
+        filename: `${stem}-patch-log.json`,
+        name: `${stem}/${stem}-patch-log.json`,
+        bytes: encoder.encode(`${JSON.stringify(patchLogJson(take), null, 2)}\n`)
+      });
+      return { stem, entries };
+    }
+    function markAllExported(take, noteStatusElement) {
+      for (let channel = 0; channel < CHANNELS.length; channel++) take.exported.add(channel);
+      take.exported.add('log');
+      take.exportedLogs.add('text');
+      take.exportedLogs.add('json');
+      take.logDirty = false;
+      if (noteStatusElement) {
+        noteStatusElement.textContent = '';
+        noteStatusElement.hidden = true;
+      }
+    }
+    async function pickExportRootDir() {
+      const handle = await window.showDirectoryPicker({ id: '3moog-exports', mode: 'readwrite', startIn: 'documents' });
+      exportRootDirHandle = handle;
+      await saveExportDir(handle);
+      return handle;
+    }
+    async function ensureExportRootDir() {
+      if (!exportRootDirHandle) exportRootDirHandle = await loadSavedExportDir();
+      if (exportRootDirHandle) {
+        const query = await exportRootDirHandle.queryPermission?.({ mode: 'readwrite' });
+        if (query === 'granted') return exportRootDirHandle;
+        const granted = await exportRootDirHandle.requestPermission?.({ mode: 'readwrite' });
+        if (granted === 'granted') return exportRootDirHandle;
+      }
+      return pickExportRootDir();
+    }
+    async function exportTakeBundle(take, button, noteStatusElement, forcePick = false) {
+      const originalLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Exporting…';
+      try {
+        const { stem, entries } = await buildTakeExportEntries(take);
+        if (typeof window.showDirectoryPicker === 'function') {
+          const root = forcePick ? await pickExportRootDir() : await ensureExportRootDir();
+          const trackDir = await root.getDirectoryHandle(stem, { create: true });
+          for (const entry of entries) {
+            const fileHandle = await trackDir.getFileHandle(entry.filename, { create: true });
+            const writable = await fileHandle.createWritable();
+            await writable.write(entry.bytes);
+            await writable.close();
+          }
+          markAllExported(take, noteStatusElement);
+          button.textContent = `${originalLabel.replace(/ ↓$/, '')} ↓`;
+          renderTakes();
+          setStatusMessage(`Exported all 6 files into ${root.name}/${stem}/ (subfolder created automatically).`);
+          return;
+        }
+        const zipBlob = encodeZip(entries);
+        saveBlob(zipBlob, `${stem}.zip`);
+        markAllExported(take, noteStatusElement);
+        button.textContent = `${originalLabel.replace(/ ↓$/, '')} ↓`;
+        setStatusMessage(`Download requested for ${stem}.zip (contains ${stem}/ with all 6 files). Save into Documents/3moog.`);
+      } catch (error) {
+        if (error?.name === 'AbortError') {
+          setStatusMessage('Folder export cancelled.');
+          button.textContent = originalLabel;
+        } else {
+          exportRootDirHandle = null;
+          setStatusMessage(`Export failed: ${error.message}`);
+          button.textContent = originalLabel;
+        }
+      } finally {
+        button.disabled = false;
+      }
+    }
     function download(take, channel, button) {
       try {
         saveBlob(wavBlob(take, channel), `${fileStem(take)}-${CHANNELS[channel]}.wav`);
         take.exported.add(channel);
         button.textContent = `${CHANNELS[channel]} WAV ↓`;
-        status.textContent = 'Download requested. Verify the file before closing this page.';
-      } catch (error) { status.textContent = `Export failed: ${error.message}`; }
+        setStatusMessage('Download requested. Verify the file before closing this page.');
+      } catch (error) { setStatusMessage(`Export failed: ${error.message}`); }
     }
-    function downloadLog(take, kind, button) {
+    function downloadLog(take, kind, button, noteStatusElement) {
       try {
         const blob = kind === 'json'
           ? new Blob([`${JSON.stringify(patchLogJson(take), null, 2)}\n`], { type: 'application/json' })
           : new Blob([patchLogText(take, describeState)], { type: 'text/plain' });
         saveBlob(blob, `${fileStem(take)}-patch-log.${kind === 'json' ? 'json' : 'txt'}`);
         take.exported.add('log');
+        take.exportedLogs.add(kind);
+        take.logDirty = false;
         button.textContent = `${button.textContent.replace(/ ↓$/, '')} ↓`;
-        status.textContent = 'Download requested. Verify the file before closing this page.';
-      } catch (error) { status.textContent = `Export failed: ${error.message}`; }
+        if (noteStatusElement) {
+          noteStatusElement.textContent = '';
+          noteStatusElement.hidden = true;
+        }
+        setStatusMessage('Download requested. Verify the file before closing this page.');
+      } catch (error) { setStatusMessage(`Export failed: ${error.message}`); }
+    }
+    function markLogMetadataDirty(take, logButtons, noteStatusElement) {
+      if (!take.exported.has('log')) return;
+      take.exported.delete('log');
+      take.exportedLogs.clear();
+      take.logDirty = true;
+      for (const [button, baseLabel] of logButtons) button.textContent = baseLabel;
+      if (noteStatusElement) {
+        noteStatusElement.textContent = 'Notes or labels changed since export; re-export the patch log (WAV audio is unchanged).';
+        noteStatusElement.hidden = false;
+      }
+      setStatusMessage('Patch-log notes or labels changed; re-export the patch log before closing (WAV audio is unchanged).');
     }
     // Called by the app for each performance move while a take is recording.
     // A gesture may pass `contextStartTime` (audio-clock seconds when it began); the log
     // stores it as `startSeconds`, clamped to the take.
     function note(event) {
       if (!active || active.stopping || !event || typeof event.text !== 'string') return;
-      const takeSeconds = contextTime => (context && Number.isInteger(active.startFrame)
-        ? Math.round(Math.max(0, (contextTime * active.sampleRate - active.startFrame) / active.sampleRate) * 1000) / 1000
-        : 0);
       const { contextStartTime, stepGesture, ...logged } = event;
       const entry = { ...logged, seconds: takeSeconds(context?.currentTime ?? 0) };
       if (Number.isFinite(contextStartTime)) {
@@ -293,30 +615,181 @@
       }
       appendLogEntry(active.log, entry, stepGesture);
     }
+    function noteActivity(event) {
+      if (!active || active.stopping || !event || active.activity.length >= 2000) return;
+      active.activity.push({
+        ...event,
+        seconds: takeSeconds(context?.currentTime ?? 0),
+        at: new Date().toISOString()
+      });
+    }
+    function mark(label = '') {
+      if (!active || active.stopping) {
+        return { ok: false, reason: 'Start recording before marking a moment.' };
+      }
+      const seconds = takeSeconds(context?.currentTime ?? 0);
+      let snapshot = null;
+      try {
+        snapshot = getSnapshot?.() ?? null;
+      } catch (error) {
+        setStatusMessage(`Could not capture marker snapshot: ${error.message}`);
+        return { ok: false, reason: error.message };
+      }
+      const result = appendMarker(active.markers, {
+        id: active.markers.length + 1,
+        seconds,
+        label,
+        note: '',
+        state: snapshot
+      }, { maxMarkers, maxBytes: maxMarkerBytes, validateSnapshot });
+      if (!result.ok) {
+        setStatusMessage(result.reason);
+        return result;
+      }
+      const count = active.markers.length;
+      setStatusMessage(`Marked ${formatLogTime(result.marker.seconds)} (${result.marker.label}) · ${count} marker${count === 1 ? '' : 's'} in this take`);
+      return result;
+    }
     function renderTakes() {
       list.replaceChildren();
       if (takeCount) takeCount.textContent = takes.length ? `(${takes.length})` : '';
       for (const take of takes) {
         const item = document.createElement('li');
+        const logButtons = [];
+        const noteStatus = document.createElement('p');
+        noteStatus.className = 'audio-recorder__dirty';
+        noteStatus.setAttribute('data-log-dirty', '');
+        noteStatus.textContent = take.logDirty
+          ? 'Notes or labels changed since export; re-export the patch log (WAV audio is unchanged).'
+          : '';
+        noteStatus.hidden = !take.logDirty;
+
         const name = document.createElement('input');
         name.type = 'text'; name.value = take.name; name.maxLength = 80;
         name.setAttribute('aria-label', `Name for take ${take.id}`);
-        name.addEventListener('change', () => { take.name = name.value.trim() || `Take ${take.id}`; name.value = take.name; });
+        name.addEventListener('change', () => {
+          const nextName = clampText(name.value, 80) || `Take ${take.id}`;
+          name.value = nextName;
+          if (nextName === take.name) return;
+          take.name = nextName;
+          markLogMetadataDirty(take, logButtons, noteStatus);
+        });
         const detail = document.createElement('p');
-        detail.textContent = `${(take.frames / take.sampleRate).toFixed(1)} s · ${take.sampleRate} Hz · mono · 24-bit · ${take.log.length} patch event${take.log.length === 1 ? '' : 's'}${take.reason !== 'stopped' ? ` · ${take.reason}` : ''}`;
+        const markerSummary = take.markers.length
+          ? ` · ${take.markers.length} marker${take.markers.length === 1 ? '' : 's'}`
+          : '';
+        detail.textContent = `${(take.frames / take.sampleRate).toFixed(1)} s · ${take.sampleRate} Hz · mono · 24-bit · ${take.log.length} patch event${take.log.length === 1 ? '' : 's'}${markerSummary}${take.reason !== 'stopped' ? ` · ${take.reason}` : ''}`;
         const issues = take.clipped.map((count, channel) => count ? CHANNELS[channel] : '').filter(Boolean);
         if (issues.length) detail.textContent += ` · Clipping: ${issues.join(', ')}`;
         if (take.invalid) detail.textContent += ` · ${take.invalid} invalid samples replaced with silence`;
+        detail.className = 'audio-recorder__take-meta';
         item.append(name, detail);
         CHANNELS.forEach((label, channel) => {
           const button = document.createElement('button');
-          button.type = 'button'; button.textContent = `${label} WAV`;
+          button.type = 'button';
+          button.className = 'audio-recorder__file-btn';
+          button.textContent = take.exported.has(channel) ? `${label} WAV ↓` : `${label} WAV`;
           button.addEventListener('click', () => download(take, channel, button)); item.append(button);
         });
         for (const [kind, label] of [['text', 'Patch log (text)'], ['json', 'Patch log (JSON)']]) {
           const button = document.createElement('button');
-          button.type = 'button'; button.textContent = label;
-          button.addEventListener('click', () => downloadLog(take, kind, button)); item.append(button);
+          button.type = 'button';
+          button.className = 'audio-recorder__file-btn';
+          button.textContent = !take.logDirty && take.exportedLogs.has(kind) ? `${label} ↓` : label;
+          logButtons.push([button, label]);
+          button.addEventListener('click', () => downloadLog(take, kind, button, noteStatus)); item.append(button);
+        }
+        const canPickDir = typeof window.showDirectoryPicker === 'function';
+        const exportAllBtn = document.createElement('button');
+        exportAllBtn.type = 'button';
+        exportAllBtn.className = 'audio-recorder__export-bundle';
+        exportAllBtn.textContent = canPickDir
+          ? (exportRootDirHandle ? `Export to ${exportRootDirHandle.name}/ (all 6)` : 'Export to folder (all 6)')
+          : 'Export folder (.zip)';
+        exportAllBtn.title = canPickDir
+          ? 'Pick Documents/3moog once; each take automatically creates its own subfolder inside it.'
+          : 'Download one .zip containing a subfolder named after this take with all 6 files (save into Documents/3moog).';
+        exportAllBtn.addEventListener('click', () => exportTakeBundle(take, exportAllBtn, noteStatus, false));
+        item.append(exportAllBtn);
+        if (canPickDir && exportRootDirHandle) {
+          const changeDirBtn = document.createElement('button');
+          changeDirBtn.type = 'button';
+          changeDirBtn.textContent = 'Change folder';
+          changeDirBtn.addEventListener('click', () => exportTakeBundle(take, exportAllBtn, noteStatus, true));
+          item.append(changeDirBtn);
+        }
+        const folderNote = document.createElement('p');
+        folderNote.className = 'audio-recorder__folder-note';
+        folderNote.textContent = canPickDir
+          ? (exportRootDirHandle
+            ? `Auto-creates ${exportRootDirHandle.name}/${fileStem(take)}/ with all 6 files.`
+            : `Pick Documents/3moog once; auto-creates ${fileStem(take)}/ inside it (no need to make a subfolder).`)
+          : `Bundles all 6 files inside a ${fileStem(take)}/ folder.`;
+        item.append(folderNote, noteStatus);
+        if (take.markers.length) {
+          const markersBox = document.createElement('div');
+          markersBox.className = 'audio-recorder__markers';
+          markersBox.setAttribute('data-markers', '');
+          const recallNote = document.createElement('p');
+          recallNote.className = 'audio-recorder__recall-note';
+          recallNote.textContent = SETTINGS_RECALL_NOTE;
+          markersBox.append(recallNote);
+          for (const marker of take.markers) {
+            const row = document.createElement('div');
+            row.className = 'audio-recorder__marker';
+            row.setAttribute('data-marker-id', String(marker.id));
+            const time = document.createElement('span');
+            time.className = 'audio-recorder__marker-time';
+            time.textContent = formatLogTime(marker.seconds);
+            const labelInput = document.createElement('input');
+            labelInput.type = 'text';
+            labelInput.className = 'audio-recorder__marker-label';
+            labelInput.value = marker.label;
+            labelInput.maxLength = MAX_MARKER_LABEL;
+            labelInput.setAttribute('data-marker-label', '');
+            labelInput.setAttribute('aria-label', `Label for marker ${marker.id} at ${formatLogTime(marker.seconds)}`);
+            labelInput.addEventListener('change', () => {
+              const nextLabel = clampText(labelInput.value, MAX_MARKER_LABEL) || `Marker ${marker.id}`;
+              labelInput.value = nextLabel;
+              if (nextLabel === marker.label) return;
+              marker.label = nextLabel;
+              markLogMetadataDirty(take, logButtons, noteStatus);
+            });
+            const noteInput = document.createElement('input');
+            noteInput.type = 'text';
+            noteInput.className = 'audio-recorder__marker-note';
+            noteInput.value = marker.note;
+            noteInput.maxLength = MAX_MARKER_NOTE;
+            noteInput.placeholder = 'Note (e.g. good bass movement, lost the pulse here)';
+            noteInput.setAttribute('data-marker-note', '');
+            noteInput.setAttribute('aria-label', `Note for marker ${marker.id} at ${formatLogTime(marker.seconds)}`);
+            noteInput.addEventListener('change', () => {
+              const nextNote = clampText(noteInput.value, MAX_MARKER_NOTE);
+              noteInput.value = nextNote;
+              if (nextNote === marker.note) return;
+              marker.note = nextNote;
+              markLogMetadataDirty(take, logButtons, noteStatus);
+            });
+            const recall = document.createElement('button');
+            recall.type = 'button';
+            recall.className = 'audio-recorder__marker-recall';
+            recall.textContent = 'Try these settings';
+            recall.title = SETTINGS_RECALL_NOTE;
+            recall.disabled = !marker.state || typeof onRecallMarker !== 'function';
+            recall.setAttribute('data-marker-recall', '');
+            recall.setAttribute('aria-label', `Try settings from ${marker.label} at ${formatLogTime(marker.seconds)}`);
+            recall.addEventListener('click', () => {
+              if (!marker.state || typeof onRecallMarker !== 'function') return;
+              onRecallMarker(marker, take);
+            });
+            // Keep a non-button trailing label so the take's Delete button stays `li button:last-child`.
+            const recallTag = document.createElement('span');
+            recallTag.className = 'audio-recorder__marker-tag';
+            recallTag.textContent = 'settings recall';
+            row.append(time, labelInput, noteInput, recall, recallTag);
+            markersBox.append(row);
+          }
+          item.append(markersBox);
         }
         const remove = document.createElement('button');
         remove.type = 'button'; remove.textContent = 'Delete take';
@@ -324,6 +797,8 @@
           if (!window.confirm(`Delete “${take.name}” from this session? Export any WAVs you want to keep first.`)) return;
           takes.splice(takes.indexOf(take), 1); usedBytes -= take.frames * 12;
           take.parts = [[], [], [], []]; renderTakes(); controls();
+          setStatusMessage(`Deleted “${take.name}” from this session.`);
+          (list.querySelector?.('li input') ?? record).focus?.({ preventScroll: true });
         });
         item.append(remove); list.append(item);
       }
@@ -360,13 +835,16 @@
             active.invalid += result.invalid;
           });
           active.frames += length; usedBytes += length * 12;
-          status.textContent = `Recording ${duration(active.frames)} s · ${duration(active.maxFrames - active.frames)} s remaining · ${active.log.length} patch event${active.log.length === 1 ? '' : 's'}`;
+          const markerSuffix = active.markers.length
+            ? ` · ${active.markers.length} marker${active.markers.length === 1 ? '' : 's'}`
+            : '';
+          setStatusMessage(`Recording ${duration(active.frames)} s · ${duration(active.maxFrames - active.frames)} s remaining · ${active.log.length} patch event${active.log.length === 1 ? '' : 's'}${markerSuffix}`, { live: false });
         }
         node.port.postMessage({ type: 'ack' });
       }
       if (data.type === 'started' && active) {
         active.startFrame = data.frame;
-        status.textContent = 'Recording audio · the instrument transports remain under your control';
+        setStatusMessage('Recording audio · the instrument transports remain under your control');
       }
       if (data.type === 'finished' && active) {
         clearTimeout(stopDeadline); stopDeadline = null;
@@ -380,7 +858,7 @@
         // Reveal the collapsed take list so the new take's downloads are visible.
         if (take.frames && details) details.open = true;
         active = null;
-        status.textContent = take.frames ? `Take saved in this page only · ${take.reason}. Export WAVs before closing.` : 'No audio captured.';
+        setStatusMessage(take.frames ? `Take saved in this page only · ${take.reason}. Export WAVs before closing.` : 'No audio captured.');
         renderTakes(); controls();
         for (const resolve of finishWaiters) resolve();
         finishWaiters = [];
@@ -433,14 +911,16 @@
         if (maxFrames < context.sampleRate) throw new Error('Session storage is full. Export and delete a take first.');
         active = { id: nextId++, name: `Take ${nextId - 1}`, frames: 0,
           parts: [[], [], [], []], sampleRate: context.sampleRate, maxFrames,
-          clipped: [0, 0, 0, 0], invalid: 0, exported: new Set(),
-          log: [], recordedAt: new Date().toISOString(), initialState: getSnapshot?.() ?? null, finalState: null };
+          clipped: [0, 0, 0, 0], invalid: 0, exported: new Set(), exportedLogs: new Set(),
+          logDirty: false, log: [], markers: [], activity: [], recordedAt: new Date().toISOString(),
+          initialState: getSnapshot?.() ?? null, finalState: null };
         node.port.postMessage({ type: 'start', maxFrames, maxPending: BACKPRESSURE_CHUNKS });
-        status.textContent = 'Starting audio capture…';
-      } catch (error) { status.textContent = `Recording failed: ${error.message}`; }
+        setStatusMessage('Starting audio capture…');
+      } catch (error) { setStatusMessage(`Recording failed: ${error.message}`); }
       finally { busy = false; controls(); }
     });
     stop.addEventListener('click', () => requestStop());
+    if (markButton) markButton.addEventListener('click', () => mark());
     window.addEventListener('beforeunload', event => {
       // Warn only while recording or when a take still has unexported WAVs or patch log.
       if (!active && takes.every(take => CHANNELS.every((_, channel) => take.exported.has(channel)) &&
@@ -448,7 +928,13 @@
       event.preventDefault(); event.returnValue = '';
     });
     controls();
-    return { stop: requestStop, note, get recording() { return Boolean(active); } };
+    return { stop: requestStop, note, noteActivity, mark, get recording() { return Boolean(active); } };
   }
-  return Object.freeze({ CHANNELS, SESSION_BYTES, MAX_SECONDS, BACKPRESSURE_CHUNKS, registerCapture, formatLogTime, patchLogText, patchLogJson, appendLogEntry, encodePCM24, wavHeader, wavBlob, create });
+  return Object.freeze({
+    CHANNELS, SESSION_BYTES, MAX_SECONDS, BACKPRESSURE_CHUNKS,
+    MAX_MARKERS, MAX_MARKER_LABEL, MAX_MARKER_NOTE, MAX_MARKER_BYTES,
+    PATCH_LOG_SCHEMA_VERSION, SETTINGS_RECALL_NOTE,
+    registerCapture, formatLogTime, appendMarker, normalizePatchLog,
+    patchLogText, patchLogJson, appendLogEntry, encodePCM24, wavHeader, wavBlob, create
+  });
 }));
