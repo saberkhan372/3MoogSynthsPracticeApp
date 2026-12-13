@@ -6,8 +6,8 @@
   root.MOOG_AUDIO_RECORDER = api;
 }(typeof globalThis === 'object' ? globalThis : this, () => {
   const CHANNELS = ['dfam', 'mother32', 'subharmonicon', 'mix'];
-  const SESSION_BYTES = 192 * 1024 * 1024;
-  const MAX_SECONDS = 300;
+  const SESSION_BYTES = 384 * 1024 * 1024;
+  const MAX_SECONDS = 600;
   // Unacknowledged 4096-frame chunks tolerated before capture stops: about 2.7 s of 48 kHz
   // audio, so a brief main-thread stall (GC, heavy drawing) does not end a jam.
   const BACKPRESSURE_CHUNKS = 32;
@@ -535,7 +535,8 @@
         const { stem, entries } = await buildTakeExportEntries(take);
         if (typeof window.showDirectoryPicker === 'function') {
           const root = forcePick ? await pickExportRootDir() : await ensureExportRootDir();
-          const trackDir = await root.getDirectoryHandle(stem, { create: true });
+          const alreadyNamed = Boolean(root.name) && root.name.toLowerCase() === stem.toLowerCase();
+          const trackDir = alreadyNamed ? root : await root.getDirectoryHandle(stem, { create: true });
           for (const entry of entries) {
             const fileHandle = await trackDir.getFileHandle(entry.filename, { create: true });
             const writable = await fileHandle.createWritable();
@@ -545,7 +546,9 @@
           markAllExported(take, noteStatusElement);
           button.textContent = `${originalLabel.replace(/ ↓$/, '')} ↓`;
           renderTakes();
-          setStatusMessage(`Exported all 6 files into ${root.name}/${stem}/ (subfolder created automatically).`);
+          setStatusMessage(alreadyNamed
+            ? `Exported all 6 files directly into ${root.name}/.`
+            : `Exported all 6 files into ${root.name}/${stem}/ (subfolder created automatically).`);
           return;
         }
         const zipBlob = encodeZip(entries);
@@ -897,10 +900,16 @@
             }
           });
           active.frames += length; usedBytes += length * 12;
+          const remainingFrames = Math.max(0, active.maxFrames - active.frames);
+          const remainingSec = remainingFrames / active.sampleRate;
+          const lowTime = remainingSec <= 30;
+          const announceLow = lowTime && !active.warnedLowTime;
+          if (announceLow) active.warnedLowTime = true;
           const markerSuffix = active.markers.length
             ? ` · ${active.markers.length} marker${active.markers.length === 1 ? '' : 's'}`
             : '';
-          setStatusMessage(`Recording ${duration(active.frames)} s · ${duration(active.maxFrames - active.frames)} s remaining · ${active.log.length} patch event${active.log.length === 1 ? '' : 's'}${markerSuffix}`, { live: false });
+          const remLabel = lowTime ? `⚠ ${duration(remainingFrames)} s left` : `${duration(remainingFrames)} s remaining`;
+          setStatusMessage(`Recording ${duration(active.frames)} s · ${remLabel} · ${active.log.length} patch event${active.log.length === 1 ? '' : 's'}${markerSuffix}`, { live: announceLow });
         }
         node.port.postMessage({ type: 'ack' });
       }
