@@ -961,8 +961,8 @@
     // UNIFIED ATMOSPHERIC PALETTE ENGINE (breathes smoothly with Moog knobs)
     // -----------------------------------------------------------------------
     function getAtmosphere(t) {
-      const b = smooth.brightness; // 0 dark midnight -> 0.5 dusk -> 1 solar aurora
-      const ten = smooth.tension;  // 0 calm -> 1 electric crimson/magenta
+      const b = clamp(smooth.brightness + gesture.lightShift * 0.35, 0, 1); // 0 midnight -> 0.5 dusk -> 1 solar aurora
+      const ten = clamp(smooth.tension + (gesture.category === 'storm' ? gesture.energy * 0.25 : 0), 0, 1);
       const kick = Math.max(0, smooth.kickPos);
 
       const midnightTop = [6, 9, 20];
@@ -1111,11 +1111,10 @@
           if (gesture.audioImpact > 0.24 && Math.random() < dt * (3 + gesture.audioImpact * 6)) {
             applyWorldGestureImpulse(gesture.category, dirSign, gesture.audioImpact * 0.9);
           }
-          // Major Audio Surge (>= 0.46): big world-native physical climax (seismic swell / storm / light burst)!
+          // Major Audio Surge (>= 0.46): big world-native physical climax (seismic swell / storm / light shift)!
           if (gesture.peakImpact >= 0.46 && !gesture.impactTriggeredSurge) {
             gesture.impactTriggeredSurge = true;
             applyWorldGestureImpulse(gesture.category, dirSign, 1.25);
-            gesture.cableGlow = Math.max(gesture.cableGlow, 1.1);
             smooth.kickVel += 0.85;
           }
           // Massive Audio Transformation (>= 0.58) in Endless Journey cues a Tear-Down -> Build-Up transition!
@@ -1764,15 +1763,10 @@
       g.translate(carScreenX, carScreenY);
       g.rotate(hwState.carBank);
 
-      if (hero.hurtFlash > 0.08 || hero.healFlash > 0.08) {
-        g.strokeStyle = hero.hurtFlash > hero.healFlash
-          ? rgba(255, 72, 54, hero.hurtFlash * 0.9)
-          : rgba(102, 232, 255, hero.healFlash * 0.9);
-        g.lineWidth = 3.2;
-        g.beginPath();
-        g.ellipse(0, -6, 78, 34, 0, 0, TAU);
-        g.stroke();
-      }
+      // Hull rim flashes red/cyan on damage or repair without drawing a floating oval ring!
+      const hullRimColor = hero.hurtFlash > 0.12
+        ? '#ff5a46'
+        : (hero.healFlash > 0.12 ? '#a8f4ff' : (hero.hull < 40 ? '#ff6e54' : '#7ce4ff'));
 
       // Emergency lateral counter-thruster jet when frantically dodging a barrier!
       if (hwState.thrusterSide !== 0) {
@@ -1793,8 +1787,8 @@
       g.fillRect(-95, -6, 190, 36);
 
       g.fillStyle = '#141726';
-      g.strokeStyle = hero.hull < 40 ? '#ff6e54' : '#7ce4ff';
-      g.lineWidth = 2.2;
+      g.strokeStyle = hullRimColor;
+      g.lineWidth = hero.hurtFlash > 0.12 || hero.healFlash > 0.12 ? 3.2 : 2.2;
       g.beginPath();
       g.moveTo(-66, 12);
       g.lineTo(-56, -12);
@@ -2012,35 +2006,32 @@
         }
       }
 
-      // 3. Patch Cable Luminous Ley-Line Bridges Arching Across 3D Mountain Peaks!
+      // 3. Patch Cables as Terrain-Hugging Glowing Ridge Veins (running right along the 3D mesh contours)!
       for (let i = 0; i < Math.min(cables.length, 6); i += 1) {
         const cable = cables[i];
         const col = SYNTH_COLORS[cable.from?.instrumentId] || SYNTH_COLORS.subharmonicon;
-        const rowIdx = clamp(4 + i * 3, 2, ROWS - 4);
-        const leftPt = grid[rowIdx][4 + (i % 4)];
-        const rightPt = grid[rowIdx][COLS - 5 - (i % 4)];
-        const midX = (leftPt.sx + rightPt.sx) * 0.5;
-        const midY = Math.min(leftPt.sy, rightPt.sy) - 70 - smooth.mix * 45;
-
+        const side = i % 2 === 0 ? 1 : -1;
+        const colIdx = clamp(Math.floor(COLS * 0.5) + side * (4 + Math.floor(i / 2) * 4), 2, COLS - 3);
         g.save();
         g.strokeStyle = rgba(
           lerp(col.r, 255, gesture.cableGlow * 0.45),
           lerp(col.g, 255, gesture.cableGlow * 0.45),
           lerp(col.b, 255, gesture.cableGlow * 0.45),
-          clamp((0.55 + gesture.cableGlow * 0.35) * leftPt.fog, 0, 1)
+          clamp(0.55 + gesture.cableGlow * 0.35, 0, 1)
         );
-        g.lineWidth = 1.8 + smooth.mix * 1.4 + gesture.cableGlow * 2.2;
+        g.lineWidth = 1.9 + smooth.mix * 1.4 + gesture.cableGlow * 2.0;
         g.beginPath();
-        g.moveTo(leftPt.sx, leftPt.sy);
-        g.quadraticCurveTo(midX, midY, rightPt.sx, rightPt.sy);
+        for (let r = 1; r < ROWS; r += 1) {
+          const pt = grid[r][colIdx];
+          if (r === 1) g.moveTo(pt.sx, pt.sy);
+          else g.lineTo(pt.sx, pt.sy);
+        }
         g.stroke();
-
-        const u = (elapsed * 0.9 + i * 0.23) % 1;
-        const px = (1 - u) * (1 - u) * leftPt.sx + 2 * (1 - u) * u * midX + u * u * rightPt.sx;
-        const py = (1 - u) * (1 - u) * leftPt.sy + 2 * (1 - u) * u * midY + u * u * rightPt.sy;
+        const pulseRow = Math.floor(((elapsed * 14 + i * 5) % (ROWS - 2)) + 1);
+        const pulsePt = grid[pulseRow][colIdx];
         g.fillStyle = '#ffffff';
         g.beginPath();
-        g.arc(px, py, 3.2, 0, TAU);
+        g.arc(pulsePt.sx, pulsePt.sy, 3.2 * pulsePt.fog + 1, 0, TAU);
         g.fill();
         g.restore();
       }
@@ -2238,15 +2229,10 @@
       g.translate(boatSurfC.sx, boatSurfC.sy - 4 - t3State.boat.pitch * 18);
       g.rotate(t3State.boat.roll);
 
-      if (hero.hurtFlash > 0.08 || hero.healFlash > 0.08) {
-        g.strokeStyle = hero.hurtFlash > hero.healFlash
-          ? rgba(255, 76, 54, hero.hurtFlash * 0.9)
-          : rgba(110, 236, 255, hero.healFlash * 0.9);
-        g.lineWidth = 3;
-        g.beginPath();
-        g.ellipse(0, -18, 62, 54, 0, 0, TAU);
-        g.stroke();
-      }
+      // Hull rim flashes red/cyan directly on impact or buoy rescue (no floating oval ring!).
+      const skiffRim = hero.hurtFlash > 0.12
+        ? '#ff5a46'
+        : (hero.healFlash > 0.12 ? '#a8f4ff' : (hero.hull < 40 ? '#ff6e54' : '#7ce4ff'));
 
       // Mast & straining luminous billowing sail!
       const billow = t3State.boat.sailBillow * (smooth.windPos >= 0 ? 1 : -1);
@@ -2273,8 +2259,8 @@
 
       // Ribbed dark hull with glowing rim!
       g.fillStyle = '#181c2b';
-      g.strokeStyle = hero.hull < 40 ? '#ff6e54' : '#7ce4ff';
-      g.lineWidth = 2.2;
+      g.strokeStyle = skiffRim;
+      g.lineWidth = hero.hurtFlash > 0.12 || hero.healFlash > 0.12 ? 3.2 : 2.2;
       g.beginPath();
       g.moveTo(-44, -8);
       g.lineTo(-30, 12);
@@ -3594,22 +3580,12 @@
     }
 
     // -----------------------------------------------------------------------
-    // DIEGETIC ATMOSPHERIC LIGHTING/MIST, DAMAGE VIGNETTE & FLOATING CALLOUTS
-    // (Zero pasted-on overlay rings or arcs — all knob reactions reshape light, fog & physics!)
+    // DIEGETIC HORIZON MIST, SURVIVAL VIGNETTE & FLOATING SPRITE CALLOUTS
+    // (Zero floating overlay circles/arcs — Cutoff shifts the sky palette & horizon mist directly!)
     // -----------------------------------------------------------------------
     function drawGlobalEffects(g) {
-      // Volumetric horizon bloom when opening Cutoff (or rolling nocturnal mist when closing Cutoff)!
-      if (gesture.lightShift > 0.05) {
-        const bloom = g.createRadialGradient(width * 0.5, height * 0.38, 40, width * 0.5, height * 0.42, width * 0.62);
-        bloom.addColorStop(0, rgba(255, 224, 148, gesture.lightShift * 0.24));
-        bloom.addColorStop(0.5, rgba(112, 226, 255, gesture.lightShift * 0.11));
-        bloom.addColorStop(1, 'rgba(0,0,0,0)');
-        g.save();
-        g.globalCompositeOperation = 'screen';
-        g.fillStyle = bloom;
-        g.fillRect(0, 0, width, height);
-        g.restore();
-      } else if (gesture.lightShift < -0.05) {
+      // Soft rolling nocturnal mist band when closing Cutoff (opening Cutoff warms the actual sky in getAtmosphere).
+      if (gesture.lightShift < -0.05) {
         const mistAmt = Math.min(1, -gesture.lightShift);
         const mist = g.createLinearGradient(0, height * 0.18, 0, height);
         mist.addColorStop(0, rgba(8, 12, 24, mistAmt * 0.34));
